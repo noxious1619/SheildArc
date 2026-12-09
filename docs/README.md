@@ -1,0 +1,30 @@
+# ShieldArc — Project Docs
+
+Everything about the project that isn't code goes here.
+
+| Folder | What goes in it | When it's written |
+|---|---|---|
+| [`plans/`](plans/) | Ideas, scope, what we want to build and in what order | Early, and updated as scope changes |
+| [`findings/`](findings/) | Research, design reviews, spikes, "we tried X and learned Y" | Any time we learn something |
+| [`decisions/`](decisions/) | One file per decision: what we chose, what we didn't, and why | When a choice is settled |
+| [`implementation/`](implementation/) | Step-by-step build plans for a branch or feature | **Only after** the related plans and decisions are settled |
+
+## Current docs
+
+- [plans/01-product-overview.md](plans/01-product-overview.md) — the idea, the 4-branch plan, features, and screens (summary of the planning doc)
+- [findings/01-design-review.md](findings/01-design-review.md) — what the 12 design images show, and the gaps/inconsistencies found
+- [decisions/README.md](decisions/README.md) — decision log, template, and the list of open questions
+- [decisions/01-kickoff-decisions.md](decisions/01-kickoff-decisions.md) — AI runtime, backend, presets, Instagram timer, license
+
+## Source of truth
+
+- Planning doc (Dishant): https://docs.google.com/document/d/1FKmmZtijvcKr6lQBRiTlvylqc2dvj7ai8P17vV1VAC4/edit — tabs: *idea*, *what is gonna look like*, *difficulty level*, *pages*
+- Design images: [`../ShieldArc media/`](../ShieldArc%20media/)
+
+The Google Doc is where brainstorming happens. Once something is agreed, write it down here so it's versioned with the code.
+
+## Conventions
+
+- File names: `NN-short-kebab-name.md` (e.g. `02-ai-model-choice.md`), numbered in the order they were written.
+- Put the date and author at the top of each doc.
+- Don't delete superseded docs. Mark them `Status: Superseded by <link>` so the history stays readable.
