@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-09
 - **Deciders:** Lokesh, Dishant
-- **Status:** Accepted, except where a section says *Open*
+- **Status:** Accepted. D1's open part is resolved by [02](02-ai-stack-and-scope.md)
 
 ## D1 — Image safety runs on a tiny local classifier, not an LLM/VLM
 
@@ -10,7 +10,7 @@
 
 **Decision:** Use NSFWJS / MobileNetV2-class ONNX (~3–12 MB) in the MV3 Offscreen Document. If WASM gets stuck under MV3 limits, fall back to a local ONNX endpoint on the backend. Images never go through Ollama.
 
-**Text checks (self-harm, scam):** start with fast local keyword/regex rules. A small Ollama text model (`qwen2.5:0.5b` / `llama3.2:1b`) is allowed only as a second check after a rule fires, and only if it answers in **< 1.5 s on the demo laptop**. Otherwise rules + a tiny classifier only.
+**Text checks (self-harm, scam):** start with fast local keyword/regex rules. A small Ollama text model (`qwen2.5:0.5b` / `llama3.2:1b`) is allowed only as a second check after a rule fires, and only if it answers in **< 1.5 s on the demo laptop**. Otherwise rules + a tiny classifier only. *(Model choice superseded by D6 in [02](02-ai-stack-and-scope.md): `qwen2.5:1.5b` first, `0.5b` dropped.)*
 
 **Open:** this doesn't yet say how the other AI features work: Meme Shield, AI Chatbot Supervisor, Reality Lens, NL Rule Bar, Anti-Doxxing photo check. See [Q1b](README.md#open-questions).
 
