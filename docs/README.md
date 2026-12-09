@@ -17,6 +17,8 @@ Everything about the project that isn't code goes here.
 - [decisions/01-kickoff-decisions.md](decisions/01-kickoff-decisions.md) — AI runtime, backend, presets, Instagram timer, license
 - [decisions/02-ai-stack-and-scope.md](decisions/02-ai-stack-and-scope.md) — two-tier local AI, committed Screens 1–8, Windows agent, benchmark gate
 - [decisions/03-tamper-offline-and-labels.md](decisions/03-tamper-offline-and-labels.md) — tamper detection, heartbeats, DNS opt-in, honest labels, offline assets
+- [decisions/04-windows-account-edge-failclosed.md](decisions/04-windows-account-edge-failclosed.md) — standard account, admin split, Edge block, fail-closed, claim wording, warm Ollama
+- [plans/02-speed-test-checklist.md](plans/02-speed-test-checklist.md) — 1-hour benchmark on the demo laptop (gate for the Branch 1 plan)
 
 ## Source of truth
 

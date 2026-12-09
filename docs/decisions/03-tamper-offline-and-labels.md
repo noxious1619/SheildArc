@@ -36,7 +36,7 @@ Same pre-send check, no new OTP/KYC form blocker.
 
 - **Strip** GPS EXIF before upload (not just detect).
 - Reality Lens: the LLM returns exact page phrases; the content script finds those text nodes and anchors callouts on them.
-- **Dev Mode** = the PIN-protected escape hatch: unblocks `chrome://extensions` and pauses tamper alerts. Test triggers live on the Red-Team sandbox.
+- ~~**Dev Mode** = the PIN-protected escape hatch: unblocks `chrome://extensions` and pauses tamper alerts.~~ *Superseded by D19 in [04](04-windows-account-edge-failclosed.md): Dev Mode only pauses tamper alerts.* Test triggers live on the Red-Team sandbox.
 - Image runtime for the speed test: **NSFWJS (TensorFlow.js)** first; ONNX Runtime Web only if TF.js hits an MV3 problem.
 - **Offline:** bundle the tesseract.js worker + `eng.traineddata` locally. No CDN.
 - Build Meme Shield, Reality Lens and Chatbot Supervisor against the Red-Team sandbox first, and live sites only after that.
