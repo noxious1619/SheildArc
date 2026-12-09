@@ -16,6 +16,7 @@ Everything about the project that isn't code goes here.
 - [decisions/README.md](decisions/README.md) — decision log, template, and the list of open questions
 - [decisions/01-kickoff-decisions.md](decisions/01-kickoff-decisions.md) — AI runtime, backend, presets, Instagram timer, license
 - [decisions/02-ai-stack-and-scope.md](decisions/02-ai-stack-and-scope.md) — two-tier local AI, committed Screens 1–8, Windows agent, benchmark gate
+- [decisions/03-tamper-offline-and-labels.md](decisions/03-tamper-offline-and-labels.md) — tamper detection, heartbeats, DNS opt-in, honest labels, offline assets
 
 ## Source of truth
 
