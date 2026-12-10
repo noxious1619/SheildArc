@@ -50,7 +50,7 @@ Lookalike/scam banner **strict ON** · Reality Lens **auto-ON** · Anti-Doxxing 
 
 ## D11 — Benchmark gate
 
-Before writing the Branch 1 implementation plan, measure these on the 16 GB demo laptop **with Chrome + Next.js + Node running**:
+Before writing the Branch 1 implementation plan, measure these on the 16 GB demo laptop **with Chrome + Next.js + Node running** *(now both laptops, see D34 in [07](07-plan-review-and-hardware.md))*:
 
 1. Blur-model ms/image on a 15-image page, plus its RAM
 2. `qwen2.5:1.5b` vs `llama3.2:1b`: warm latency (< 3 s), RAM, and **valid-JSON rate on 5 Rule Bar sentences**
