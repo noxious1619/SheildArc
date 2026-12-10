@@ -18,6 +18,7 @@ Everything about the project that isn't code goes here.
 - [decisions/02-ai-stack-and-scope.md](decisions/02-ai-stack-and-scope.md) — two-tier local AI, committed Screens 1–8, Windows agent, benchmark gate
 - [decisions/03-tamper-offline-and-labels.md](decisions/03-tamper-offline-and-labels.md) — tamper detection, heartbeats, DNS opt-in, honest labels, offline assets
 - [decisions/04-windows-account-edge-failclosed.md](decisions/04-windows-account-edge-failclosed.md) — standard account, admin split, Edge block, fail-closed, claim wording, warm Ollama
+- [decisions/05-hackathon-timeline-and-repo.md](decisions/05-hackathon-timeline-and-repo.md) — event dates (Round 1: 17 Dec online, Round 2: 19 Dec Delhi), repo stays public
 - [plans/02-speed-test-checklist.md](plans/02-speed-test-checklist.md) — 1-hour benchmark on the demo laptop (gate for the Branch 1 plan)
 
 ## Source of truth

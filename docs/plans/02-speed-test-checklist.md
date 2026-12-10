@@ -4,7 +4,7 @@
 - **Purpose:** prove the AI stack (D6) and Windows policies (D12, D19, D20) work on the **16 GB demo laptop** before writing the Branch 1 implementation plan
 - **Who:** whoever has the demo laptop. Fill in the results tables and copy them to `docs/findings/02-speed-test-results.md`
 
-> Test snippets here are throwaway. If the hackathon bans pre-event code (Q6), keep them out of the repo.
+> Test snippets here are throwaway. Pre-event code is allowed (decision 05), but keep throwaway snippets out of the main code.
 
 ## 0. Setup (5 min)
 

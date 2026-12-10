@@ -10,6 +10,7 @@ One file per settled decision (or per batch decided together): `NN-short-name.md
 | [02](02-ai-stack-and-scope.md) | Two-tier local AI, Screens 1–8 committed, Ask-Permission loop + arcade flag, Senior rule, headless Windows agent, benchmark gate | Accepted (numbers pending benchmark) | 2026-12-09 |
 | [03](03-tamper-offline-and-labels.md) | Tamper detection over prevention, heartbeat rules, opt-in DNS, honest labels, offline OCR, NSFWJS first | Accepted (policies pending speed test) | 2026-12-09 |
 | [04](04-windows-account-edge-failclosed.md) | Standard child account, backend never admin, Dev Mode = pause alerts only, Edge blocked, fail-closed extension, claim wording, Ollama kept warm | Accepted | 2026-12-10 |
+| [05](05-hackathon-timeline-and-repo.md) | AI Vibeathon 1.0: Round 1 online 17 Dec, Round 2 offline Delhi 19 Dec; pre-event code allowed; repo stays public as SheildArc | Accepted (judging criteria unread) | 2026-12-10 |
 
 The planning doc also proposes the things below. They become decisions once both of us confirm them:
 - A localhost backend + SQLite + WebSocket, fully offline-capable
@@ -19,12 +20,11 @@ The planning doc also proposes the things below. They become decisions once both
 
 ## Open questions
 
-Settled: Q1–Q4 in [01](01-kickoff-decisions.md); Q1b, Q5, Q8, Q9 in [02](02-ai-stack-and-scope.md); Q10–Q13 in [03](03-tamper-offline-and-labels.md); Q14–Q18 in [04](04-windows-account-edge-failclosed.md).
+Settled: Q1–Q4 in [01](01-kickoff-decisions.md); Q1b, Q5, Q8, Q9 in [02](02-ai-stack-and-scope.md); Q10–Q13 in [03](03-tamper-offline-and-labels.md); Q14–Q18 in [04](04-windows-account-edge-failclosed.md); Q6, Q7 in [05](05-hackathon-timeline-and-repo.md).
 
 | # | Question | Options / notes |
 |---|---|---|
-| Q6 | Hackathon dates, rules, judging criteria; pre-event work allowed?; open source required? | **Still unanswered** (placeholders unfilled twice). Must be known before any runnable code is written. |
-| Q7 | Rename GitHub repo `noxious1619/SheildArc` → `ShieldArc` | Agreed; waiting on the owner to rename it on GitHub, then `git remote set-url`. |
+| Q19 | Judging criteria and Round 1 submission format (video? repo link? deployed URL?) | Read the full Unstop listing. It decides what the Round 1 demo video and README must show. |
 
 ## Template
 

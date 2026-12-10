@@ -46,7 +46,7 @@ Good sign: the mock sites (`social-feed.local`, `companion-ai.local`) already ma
 4. **Popup shows 4 guards but says "6/6 Guards Active".** The 6 are probably the dashboard's 6 toggles. Fine, but worth a consistent definition of "guard".
 5. **"Local VLM 44 ms" / "Local SLM 31 ms" claims.** NSFWJS/ONNX classifiers can plausibly hit tens of ms. A vision-language model or LLM reading memes, photos and chats **on-device at ~40 ms is not realistic** on a normal laptop. This collides with the "0 Bytes Uploaded" promise. See open question Q1 in [decisions](../decisions/README.md#open-questions).
 6. **Play-to-Earn links point to screens that don't exist yet.** The block screen and dashboard reference mini-game rewards; the Arcade screens (13/14) aren't designed.
-7. **Repo name typo.** The GitHub repo and local folder are `SheildArc`; the brand is `ShieldArc`. README is fixed; the repo rename is open question Q7.
+7. **Repo name typo.** The GitHub repo and local folder are `SheildArc`; the brand is `ShieldArc`. README is fixed; the repo keeps its name for now (decision 05).
 
 ## Scope vs time
 
@@ -57,5 +57,5 @@ Good sign: the mock sites (`social-feed.local`, `companion-ai.local`) already ma
 ## To verify before the demo
 
 - Helpline numbers and links (Tele-MANAS 14416, CHILDLINE 1098, findahelpline.com) still work.
-- Whether the hackathon rules allow pre-built work / designs made before the event.
+- ~~Whether the hackathon rules allow pre-built work~~: yes (decision 05).
 - Chrome + Edge registry policies need admin rights on the demo laptop.
