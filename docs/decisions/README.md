@@ -24,7 +24,8 @@ Settled: Q1–Q4 in [01](01-kickoff-decisions.md); Q1b, Q5, Q8, Q9 in [02](02-ai
 
 | # | Question | Options / notes |
 |---|---|---|
-| Q19 | Judging criteria and Round 1 submission format (video? repo link? deployed URL?) | Read the full Unstop listing. It decides what the Round 1 demo video and README must show. |
+| Q19 | Round 1 submission format (video? repo link? deck?) | Judging criteria are now known ([findings/02](../findings/02-hackathon-rules.md)). The organisers will announce the submission format "separately". Until then, prepare a repo link, README and a 2–3 min demo video. |
+| Q20 | Ollama vs llama.cpp `llama-server` | Proposed: keep Ollama, call it through the OpenAI-style `/v1/chat/completions` so switching is a URL change. Switch only if speed test 2b shows ≥ 30 % faster. |
 
 ## Template
 

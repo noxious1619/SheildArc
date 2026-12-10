@@ -11,6 +11,7 @@
 - [ ] Laptop **plugged in**, Windows power mode **Best performance** (on battery the CPU throttles and the numbers will lie)
 - [ ] Close other heavy apps. Open Chrome with ~5 normal tabs, `npm run dev` for any Next.js app, a Node process, and Ollama
 - [ ] `ollama pull qwen2.5:1.5b` and `ollama pull llama3.2:1b` (do this **before** the hour; it needs internet)
+- [ ] Optional, for section 2b: download a llama.cpp Windows release (the Vulkan build if the laptop has an AMD/Intel GPU, CPU build otherwise) and the same two models as Q4_K_M `.gguf` files
 - [ ] Download a local copy of: NSFWJS + TF.js, tesseract.js + tesseract.js-core (all 4 `*.wasm.js` files) + `eng.traineddata.gz`
 - [ ] Prepare assets: 15 mixed images (safe + borderline), 1 meme with readable harmful caption, 1 mock ID-badge photo with printed name/ID + GPS EXIF
 - [ ] Open Task Manager → Performance → Memory
@@ -52,6 +53,22 @@ Call `/api/chat` with `stream: false`, `keep_alive: -1`, and `format` = the poli
 | RAM while loaded | | | < 1.5 GB |
 
 Also check: after 6 idle minutes **without** `keep_alive: -1`, is the next call slow? (Confirms D24.)
+
+### 2b. Ollama vs llama.cpp `llama-server` (10 min, optional)
+
+Ollama runs llama.cpp underneath, so expect a small gap, not a big one. Measure it with the winning model from section 2. Use the same script against both, via the OpenAI-style endpoint `POST /v1/chat/completions` with `response_format: {type: "json_schema", json_schema: {schema: ...}}` (both servers accept it).
+
+- Ollama: `http://localhost:11434/v1`, started with `OLLAMA_KEEP_ALIVE=-1`
+- llama-server: `llama-server -m <model>.gguf --port 8080`, then `http://localhost:8080/v1`
+
+| Measure | Ollama | llama-server | Pass |
+|---|---|---|---|
+| Warm latency (avg of 5 Rule Bar inputs) | | | — |
+| Tokens/s | | | — |
+| Valid JSON (of 5) | | | 5/5 |
+| RAM while loaded | | | — |
+
+Switch to llama-server only if it is **≥ 30 % faster** or Ollama misses the < 3 s target and llama-server meets it. Otherwise keep Ollama (simpler setup and model management).
 
 ## 3. OCR + LLM — offline (10 min)
 

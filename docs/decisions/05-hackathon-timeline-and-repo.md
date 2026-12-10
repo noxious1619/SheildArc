@@ -17,7 +17,7 @@ Q6 (hackathon rules) and Q7 (repo rename and visibility) were the last open ques
 | 2. Offline grand finale, Delhi | 19 Dec 2026, 09:00–17:00 | 8 hours to refine and finish, then present live to the judges |
 
 - Building before the event is allowed, because Round 1 expects a finished project. Code can go in the repo from today.
-- We haven't read the judging criteria or the submission rules yet. They're behind "Read More" on Unstop. Check them before we cut scope (see D27).
+- Judging criteria and rules are recorded in [findings/02](../findings/02-hackathon-rules.md). The submission format hasn't been announced yet.
 
 **D26: Repo stays `noxious1619/SheildArc`, public, as of 2026-12-10.** We push to the existing remote. Never commit secrets or `.env` files. If it gets renamed later, GitHub redirects the old URL; run `git remote set-url` anyway.
 

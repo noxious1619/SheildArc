@@ -13,6 +13,7 @@ Everything about the project that isn't code goes here.
 
 - [plans/01-product-overview.md](plans/01-product-overview.md) — the idea, the 4-branch plan, features, and screens (summary of the planning doc)
 - [findings/01-design-review.md](findings/01-design-review.md) — what the 12 design images show, and the gaps/inconsistencies found
+- [findings/02-hackathon-rules.md](findings/02-hackathon-rules.md) — Unstop rules, judging criteria, and how ShieldArc maps to them
 - [decisions/README.md](decisions/README.md) — decision log, template, and the list of open questions
 - [decisions/01-kickoff-decisions.md](decisions/01-kickoff-decisions.md) — AI runtime, backend, presets, Instagram timer, license
 - [decisions/02-ai-stack-and-scope.md](decisions/02-ai-stack-and-scope.md) — two-tier local AI, committed Screens 1–8, Windows agent, benchmark gate
