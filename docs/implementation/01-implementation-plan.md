@@ -1,0 +1,1013 @@
+# 01 — ShieldArc Implementation Plan
+
+- **Date:** 2026-12-10
+- **Author:** Lokesh (drafted with Claude)
+- **Status:** Draft for review by Lokesh and Dishant. Nothing here is built yet.
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task by task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Build the committed scope (Screens 1–8, decision D7) as one offline-capable product. It must be working and recorded for the Round 1 submission on **17 Dec 2026, 21:00 IST**, and polished for the Delhi finale on 19 Dec.
+
+**Architecture:** One Node.js/TypeScript backend on `127.0.0.1:4000` owns SQLite, the WebSocket hub, the tamper monitor and every Ollama call. A Chrome MV3 extension does the enforcement: blocking rules, the pre-paint blur in an Offscreen Document, and content scripts. A Next.js dashboard on `localhost:3000` is the parent's Control Room. Two PowerShell scripts apply and remove the Windows Chrome/Edge policies. The Red-Team sandbox pages are served by the backend at `*.localhost:4000`.
+
+**Tech stack:** Node ≥ 22.13 + TypeScript, Fastify + `@fastify/websocket` + `@fastify/static`, `node:sqlite`, zod, Vitest, Playwright · Chrome MV3, esbuild, NSFWJS + TensorFlow.js, tesseract.js, exifr · Next.js (App Router) + Tailwind · Ollama (`qwen2.5:1.5b` or `llama3.2:1b`, picked by the speed test) via `/v1/chat/completions` · PowerShell 5.1+.
+
+**Spec:** this plan argues from the docs below, not from memory. Read them before starting a phase:
+- [plans/01-product-overview.md](../plans/01-product-overview.md): screens, features, design status
+- [findings/01-design-review.md](../findings/01-design-review.md): what each design shows; brand tokens
+- [findings/02-hackathon-rules.md](../findings/02-hackathon-rules.md): rules, judging criteria
+- [decisions/01](../decisions/01-kickoff-decisions.md) → [06](../decisions/06-submission-prep-and-llm-endpoint.md): D1–D29
+- [plans/02-speed-test-checklist.md](../plans/02-speed-test-checklist.md): Phase 0
+- Designs: `ShieldArc media/*.png`
+
+---
+
+## Global Constraints
+
+Every task implicitly includes these.
+
+- **Offline:** every runtime asset is local: model weights, the tesseract worker, core (all 4 `*.wasm.js`) and `eng.traineddata.gz`, fonts (`.woff2`), and icons. No CDN URLs anywhere (D17, D23).
+- **Claim wording:** use exactly "Zero content uploaded: no raw images, chats or browsing history ever leave the laptop." Never write a bare "0 bytes uploaded" (D22).
+- **AI labels:** "On-Device AI", "Meme Shield · OCR + Local LLM", "Local LLM". Never "VLM" or "SLM" (D16).
+- **Every number shown in the UI is measured**, or visibly labelled "demo" (findings/01).
+- **The extension never calls Ollama.** Only the backend does, via `POST {LLM_BASE_URL}/chat/completions` with `response_format: {type: "json_schema", json_schema: {name, schema}}`. `LLM_BASE_URL` defaults to `http://127.0.0.1:11434/v1` (D6, D29).
+- **Ollama is started with `OLLAMA_KEEP_ALIVE=-1`.** The backend makes a warm-up call on startup and on Reset Demo (D24, D29).
+- **The backend never runs as admin** and never writes the registry. It may *read* HKLM (D19).
+- **Never set `DeveloperToolsAvailability`** (D23). Never claim removal is blocked in the local build (D12).
+- **Edge:** `lock.ps1` sets the Edge `URLBlocklist = ["*"]`; `unlock.ps1` removes it (D20).
+- **Fail-closed:** the extension enforces from the cached `PolicyConfig` in `chrome.storage.local` when the backend is down. Alerts queue and flush on reconnect (D21).
+- **Tamper alert fires only if** `chrome.exe` is running **and** the heartbeat stopped **and** no graceful-pause **and** Dev Mode is off (D13, D19).
+- **Judge Demo Mode** shrinks timers only. **Dev Mode** only pauses tamper alerts. **Reset Demo** restores the seed state in < 2 s.
+- **`ENABLE_ARCADE = false`** hides "Play Mini-Game" (D8).
+- **Senior preset** = lookalike strict ON, Reality Lens ON, anti-doxxing ON, blur OFF, Instagram timer OFF (D9).
+- **Self-harm privacy:** the search query is never stored or sent. The parent alert omits the search words (design: Self-Harm screen).
+- **Brand:** `#1A75FF` primary, `#163A7A` navy, `#96C2FF` sky, `#141619` ink; Plus Jakarta Sans (ExtraBold for headings); a mono font for hashes, domains and ms.
+- **Repo hygiene:** no secrets or `.env` committed (D26). The demo PIN and admin key are created at setup, never committed.
+- **Rules:** credit every open-source library and model in the README (findings/02).
+
+## Review Focus
+
+These are the five failure modes most likely to bite on stage that no feature test covers by default. Each has a test in the task that owns the code.
+
+1. **Backend killed mid-demo.** Blocks, timers, blur and the self-harm shield keep working; AI features show "Local AI Engine Offline"; alerts flush on restart. → Task 2.2 (`failClosed.test.ts`) and Task 7.1 (manual drill).
+2. **Chrome restart, laptop sleep or SW eviction mid-demo.** No false "Extension Tampered" alert; timer usage isn't lost. → Task 1.5 (`tamperRules.test.ts`: chrome not running, gap < threshold) and Task 2.4 (`usage persists across SW restart`).
+3. **Images the blur can't fetch** (data:, blob:, CORS-failing, < 64 px, lazy-loaded `srcset`). They must not stay blurred forever or be unblurred unchecked. → Task 4.1 (`unfetchable image → stays blurred with "Tap to review"`).
+4. **LLM output that is valid JSON but wrong** (Rule Bar sets the wrong domain or unblocks everything). Never auto-apply: show a diff preview and require "Apply Live". → Task 6.2 (`rejects patch that removes all blocks without explicit wording`).
+5. **Bedtime that crosses midnight, and day rollover for timer usage** (21:00–07:00; the date key changes at 00:00 local). → Task 1.1 (`isBedtime` table test) and Task 2.4 (`usage resets at local midnight`).
+
+---
+
+## Timeline and lanes
+
+Two people work in parallel. **Lane A (Lokesh):** backend, extension, Windows, AI wiring. **Lane B (Dishant):** dashboard, Red-Team sandbox pages, design fixes, demo video. Swap freely; the interfaces in Phase 1 make the lanes independent.
+
+| Day | Date | Lane A | Lane B | Gate at end of day |
+|---|---|---|---|---|
+| Thu | 10 Dec | Phase 0 speed test | Design fixes (list in Task 8.3) | `findings/03-speed-test-results.md` committed |
+| Fri | 11 Dec | Phase 1 (1.1–1.6) | Phase 5 (5.1–5.2) on mocked API | Backend tests green; dashboard shell renders |
+| Sat | 12 Dec | Phase 2 (2.1–2.6) | Phase 5 (5.3–5.4), sandbox 4.0 | Block + timer + Ask Permission work end to end |
+| Sun | 13 Dec | Phase 3, Phase 4 (4.1–4.3) | Phase 5 (5.5–5.6) | Airplane-Mode blur works; tamper alert fires |
+| Mon | 14 Dec | Phase 6 (6.1–6.3) | Sandbox pages for Phase 6 | Rule Bar + Supervisor work on the sandbox |
+| Tue | 15 Dec | Phase 6 (6.4–6.6) | Popup X-Ray HUD (2.6 polish), video script | All Screens 1–8 functional; **cut check at 12:00** |
+| Wed | 16 Dec | Phase 7 hardening | Phase 7 rehearsal | **Feature freeze 20:00.** Full offline rehearsal passes |
+| Thu | 17 Dec | Phase 8 submission | Phase 8 video | **Submit by 18:00** (3 h buffer before 21:00) |
+| Fri | 18 Dec | Phase 9 stretch | Phase 9 pitch deck | Rehearsed 3-min demo ×3 |
+| Sat | 19 Dec | Finale, 09:00–17:00 | Finale | Polish only, no new features |
+
+**Cut order if behind at the Tue 12:00 check.** Drop from the top; each item is independent:
+1. Meme Shield (6.5). The blur already covers images.
+2. Reality Lens (6.4).
+3. The anti-doxxing caption rewrite (keep EXIF strip + OCR PII).
+4. The Shorts hider (2.5).
+5. Lookalike banner Senior extras (keep the basic banner).
+
+**Never cut:** blur, site block + Instagram timer + Ask Permission, self-harm shield, Control Room + Rule Bar, alert feed + ledger, Supervisor, tamper detection, Reset Demo.
+
+## Branching
+
+- `main` is always demoable. Each phase gets a branch `phase/<n>-<name>`, merged to `main` when its gate passes. Small PRs; the other person reviews.
+- Run `npm test` and `npm run lint` before each merge. Never commit with failing tests.
+- Commit messages: `feat:`, `fix:`, `test:`, `docs:`, `chore:`.
+
+## Repository layout
+
+```
+package.json                  npm workspaces root; scripts: dev, test, lint, build
+packages/shared/src/
+  policy.ts                   PolicyConfig, presets, PolicyPatch, zod schemas
+  messages.ts                 WebSocket message unions + zod
+  alerts.ts                   Alert, Severity, AlertSource
+  time.ts                     dateKey(), isBedtime(), minutesUntil()
+  domains.ts                  normalizeDomain(), matchesDomain(), lookalikeScore()
+apps/backend/src/
+  server.ts                   Fastify bootstrap, binds 127.0.0.1:4000
+  db.ts                       node:sqlite open + migrations
+  seed.ts                     seed state for first run and Reset Demo
+  policyStore.ts              get/put/applyPreset/applyPatch, version bump
+  ledger.ts                   hash-chained append/verify/export
+  alertsStore.ts
+  auth.ts                     PIN hash, attempts, session tokens
+  permissions.ts              Ask-Permission requests
+  hub.ts                      WebSocket hub: clients, broadcast, heartbeats
+  tamper.ts                   tamper rules + chrome/registry probes
+  system.ts                   graceful-pause, dev mode, judge mode, reset demo
+  egress.ts                   counter of non-localhost requests (X-Ray HUD)
+  llm/client.ts               OpenAI-style chat call with a JSON schema
+  llm/prompts.ts              system prompts per feature
+  ai/ruleBar.ts  ai/supervisor.ts  ai/realityLens.ts  ai/meme.ts  ai/caption.ts
+  routes/*.ts                 REST routes grouped by area
+  sandbox/                    static Red-Team pages (served per *.localhost host)
+apps/extension/
+  manifest.json               MV3; fixed "key" so the extension ID is stable
+  build.mjs                   esbuild bundles → dist/
+  src/sw/                     service worker: policy cache, DNR rules, timers, alarms
+  src/offscreen/              WebSocket, heartbeat, NSFWJS, tesseract
+  src/content/                blur.ts, timerOverlay.ts, shorts.ts, selfHarm.ts,
+                              lookalike.ts, supervisor.ts, realityLens.ts, doxxing.ts,
+                              pinModal.ts (shadow-DOM in-page PIN)
+  src/pages/                  blocked.html, breathing.html, popup.html
+  vendor/                     nsfwjs model, tesseract worker/core/lang (git-ignored, fetched by script)
+apps/dashboard/               Next.js app (App Router)
+  app/unlock  app/(control)/page.tsx  app/alerts  app/sites
+  lib/api.ts  lib/ws.ts  lib/tokens.css
+scripts/windows/
+  lock.ps1  unlock.ps1  setup-demo.ps1
+scripts/
+  fetch-vendor.mjs            downloads model/tesseract assets once (needs internet)
+  check-offline.mjs           fails if any built file references a non-localhost URL
+tests/e2e/                    Playwright: extension + dashboard flows
+```
+
+## Shared interfaces (defined in Phase 1, used everywhere)
+
+These names are binding. Later tasks reference them instead of repeating them.
+
+```ts
+// packages/shared/src/policy.ts
+export type PresetId = 'kid' | 'teen' | 'focus' | 'senior';
+export type Sensitivity = 'strict' | 'balanced';
+export type GuardId = 'imageShield' | 'selfHarmShield' | 'lookalikeShield'
+                    | 'chatbotSupervisor' | 'realityLens' | 'antiDoxxing';   // "6/6 guards" = these six
+export interface BlockedDomain { domain: string; category: 'social'|'chat'|'streaming'|'custom'; enabled: boolean }
+export interface SiteTimer { domain: string; dailyLimitMin: number }
+export interface Bedtime { enabled: boolean; start: string /* "HH:MM" */; end: string; days: number[] /* 0=Sun */ }
+export interface Grant { domain: string; extraMin: number; dateKey: string }
+export interface PolicyConfig {
+  version: number; updatedAt: string; preset: PresetId;
+  guards: Record<GuardId, boolean>;
+  sensitivity: Sensitivity;          // blur thresholds
+  lookalikeStrict: boolean;
+  shortsHider: boolean;
+  blockedDomains: BlockedDomain[];   // "Block Instagram Entirely" = instagram.com entry enabled
+  timers: SiteTimer[];
+  bedtime: Bedtime;
+  grants: Grant[];
+  enableArcade: false;
+}
+export type PolicyPatch = Partial<Omit<PolicyConfig, 'version'|'updatedAt'|'enableArcade'>>;
+export const PRESETS: Record<PresetId, Omit<PolicyConfig,'version'|'updatedAt'>>;
+export const policyConfigSchema: z.ZodType<PolicyConfig>;
+export const policyPatchSchema: z.ZodType<PolicyPatch>;   // also exported as JSON Schema for the LLM
+
+// packages/shared/src/alerts.ts
+export type Severity = 'critical' | 'high' | 'medium' | 'info';
+export type AlertSource = 'blur'|'meme'|'selfharm'|'lookalike'|'supervisor'|'realitylens'
+                        |'doxxing'|'tamper'|'policy'|'permission'|'pin'|'system';
+export interface AlertInput { severity: Severity; source: AlertSource; title: string; detail: string; site?: string }
+export interface Alert extends AlertInput { id: string; at: string }
+
+// packages/shared/src/messages.ts — every message is zod-validated on receipt
+export type ClientMsg =
+  | { type: 'hello'; client: 'extension' | 'dashboard'; policyVersion: number }
+  | { type: 'heartbeat'; at: string; policyVersion: number; dnrRuleCount: number }
+  | { type: 'alert'; alert: AlertInput; queuedAt?: string }
+  | { type: 'usage'; domain: string; dateKey: string; seconds: number }
+  | { type: 'askPermission'; domain: string; reason: 'homework'|'ten_mins'|'finish_message'; note?: string };
+export type ServerMsg =
+  | { type: 'policy'; policy: PolicyConfig }
+  | { type: 'alert'; alert: Alert }
+  | { type: 'permissionRequest'; request: PermissionRequest }
+  | { type: 'permissionDecision'; id: string; approved: boolean; extraMin: number; domain: string }
+  | { type: 'system'; state: SystemState };
+export interface PermissionRequest { id: string; at: string; domain: string; reason: string; note?: string; status: 'pending'|'approved'|'denied' }
+export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefulPauseUntil: string | null;
+  extensionOnline: boolean; aiEngineOnline: boolean; policyLocked: boolean; egressCount: number }
+```
+
+**Proposed preset values** (D4, D9 fixed; the rest are a proposal to confirm in review):
+
+| | Kid | Teen | Focus | Senior |
+|---|---|---|---|---|
+| imageShield | ON, strict | ON, balanced | ON, balanced | **OFF** |
+| selfHarmShield | ON | ON | ON | ON |
+| lookalikeShield | ON | ON | ON | ON, **strict** |
+| chatbotSupervisor | ON | ON | OFF | OFF |
+| realityLens | OFF | ON | OFF | **ON** |
+| antiDoxxing | ON | ON | OFF | **ON** |
+| Instagram | **30 min timer** | 60 min timer | blocked | **no timer** |
+| Blocked | tiktok.com, discord.com | — | instagram.com, youtube.com/shorts, netflix.com | — |
+| Shorts hider | ON | ON | ON | OFF |
+| Bedtime | 21:00–07:00 daily | 23:00–06:00 Sun–Thu | off | off |
+
+**Ports and hosts:** backend `127.0.0.1:4000` (REST `/api/*`, WebSocket `/ws`); dashboard `localhost:3000`; Ollama `127.0.0.1:11434`. Sandbox hosts: `redteam.localhost:4000`, `social-feed.localhost:4000`, `companion-ai.localhost:4000`, `shop.localhost:4000`, `search.localhost:4000`. Chrome resolves `*.localhost` to loopback without a hosts-file edit. The designs show `*.local`; the labels get updated to `*.localhost`.
+
+**Judge Demo Mode timings:** Instagram limit 30 min → 30 s; Ask-Permission grant 10 min → 20 s; tamper threshold 35 s → 20 s. Everything else is unchanged.
+
+---
+
+## Phase 0 — Speed test (gate, 10 Dec, ~1 h)
+
+**Goal:** confirm the numbers every later phase depends on, on the 16 GB demo laptop.
+
+### Task 0.1: Run the checklist and record the results
+
+**Files:**
+- Create: `docs/findings/03-speed-test-results.md`
+- Modify: `docs/decisions/README.md` (log the model choice and any fallback that triggered)
+
+- [ ] **Step 1:** Do every item in [plans/02-speed-test-checklist.md](../plans/02-speed-test-checklist.md), sections 0–5 and 2b. Throwaway scripts go in `C:\temp\shieldarc-speedtest`, not the repo.
+- [ ] **Step 2:** Copy the filled tables into `findings/03-speed-test-results.md`. Add one line per section: PASS, or FAIL plus the exact error text.
+- [ ] **Step 3:** Decide, and record as decision 07:
+  - The text model (qwen2.5:1.5b unless it fails the targets).
+  - Ollama or llama-server (D29 rule: ≥ 30 % faster).
+  - Where OCR runs: in the offscreen document by default, or in the backend if the MV3 worker or CSP fails (Dishant's note).
+  - Whether NSFWJS runs in offscreen (default) or ONNX Runtime Web is needed (D17).
+  - Measured policy-apply latency: how long Chrome takes to pick up registry changes.
+- [ ] **Step 4:** Commit: `docs: record speed test results and decision 07`.
+
+**Gate:** if peak RAM > 13.5 GB with everything running, switch to `llama3.2:1b` before Phase 6. If NSFWJS fails in offscreen *and* in ONNX Runtime Web, the blur moves to the backend (D1 fallback). Raise it before continuing.
+
+---
+
+## Phase 1 — Monorepo, shared types, backend core (11 Dec, Lane A)
+
+**Goal:** a tested backend that stores the policy, broadcasts it in < 1 s, logs alerts to a hash-chained ledger, gates changes behind the PIN, and detects tamper. Lane B can build the dashboard against it.
+
+### Task 1.1: Workspace scaffold and shared package
+
+**Files:**
+- Create: `package.json`, `tsconfig.base.json`, `.gitignore` (add `node_modules`, `dist`, `.next`, `*.db`, `apps/extension/vendor/`, `.env*`), `.editorconfig`
+- Create: `packages/shared/{package.json,tsconfig.json,src/index.ts,src/policy.ts,src/alerts.ts,src/messages.ts,src/time.ts,src/domains.ts}`
+- Test: `packages/shared/test/{policy,time,domains}.test.ts`
+
+**Interfaces:** produces everything in "Shared interfaces" above, plus:
+- `dateKey(d: Date): string`: local date `YYYY-MM-DD`
+- `isBedtime(b: Bedtime, now: Date): boolean`
+- `normalizeDomain(input: string): string`: lowercase, strips the scheme, `www.`, path and port
+- `matchesDomain(host: string, domain: string): boolean`: exact or subdomain
+- `lookalikeScore(host: string, brands: string[]): { brand: string; score: number } | null` (Task 4.3 uses it)
+- `policyPatchJsonSchema: object`: JSON Schema of `PolicyPatch` for `response_format`
+
+- [ ] **Step 1: Write the failing tests**
+
+```ts
+// time.test.ts
+const b = { enabled: true, start: '21:00', end: '07:00', days: [0,1,2,3,4,5,6] };
+test.each([
+  ['20:59', false], ['21:00', true], ['23:59', true], ['00:00', true], ['06:59', true], ['07:00', false],
+])('isBedtime crosses midnight at %s → %s', (hm, want) => {
+  const [h, m] = hm.split(':').map(Number);
+  expect(isBedtime(b, new Date(2026, 11, 14, h, m))).toBe(want);
+});
+test('bedtime respects days: Mon-only rule is off on Tue 22:00', () => {
+  expect(isBedtime({ ...b, days: [1] }, new Date(2026, 11, 15, 22, 0))).toBe(false);
+});
+// A Mon 21:00–07:00 rule still applies at Tue 06:00 (the window started on Monday)
+test('overnight window belongs to its start day', () => {
+  expect(isBedtime({ ...b, days: [1] }, new Date(2026, 11, 15, 6, 0))).toBe(true);
+});
+test('dateKey uses local time', () => expect(dateKey(new Date(2026, 11, 17, 0, 5))).toBe('2026-12-17'));
+
+// domains.test.ts
+expect(normalizeDomain('https://WWW.Instagram.com/reels/x')).toBe('instagram.com');
+expect(matchesDomain('m.instagram.com', 'instagram.com')).toBe(true);
+expect(matchesDomain('notinstagram.com', 'instagram.com')).toBe(false);
+
+// policy.test.ts
+test('every preset passes the schema', () => {
+  for (const p of Object.values(PRESETS)) expect(policyConfigSchema.safeParse({ ...p, version: 1, updatedAt: 'x' }).success).toBe(true);
+});
+test('senior preset matches D9', () => {
+  const s = PRESETS.senior;
+  expect([s.lookalikeStrict, s.guards.realityLens, s.guards.antiDoxxing, s.guards.imageShield]).toEqual([true, true, true, false]);
+  expect(s.timers.find(t => t.domain === 'instagram.com')).toBeUndefined();
+});
+test('kid preset has instagram 30m timer and it is not hard-blocked (D4)', () => {
+  expect(PRESETS.kid.timers).toContainEqual({ domain: 'instagram.com', dailyLimitMin: 30 });
+  expect(PRESETS.kid.blockedDomains.find(d => d.domain === 'instagram.com')?.enabled ?? false).toBe(false);
+});
+test('policyPatchJsonSchema is a JSON Schema object', () => expect(policyPatchJsonSchema).toHaveProperty('type', 'object'));
+```
+
+- [ ] **Step 2:** Run `npm test -w packages/shared`. Expected: FAIL (modules missing).
+- [ ] **Step 3:** Implement. Use zod for the schemas and `zod-to-json-schema` (or zod's built-in `toJSONSchema` if the installed version has it; check Context7) for `policyPatchJsonSchema`. Root scripts: `"test": "npm test --workspaces --if-present"`.
+- [ ] **Step 4:** Run `npm test -w packages/shared`. Expected: PASS.
+- [ ] **Step 5:** Commit: `chore: scaffold workspaces and shared policy types`.
+
+### Task 1.2: Database, seed, policy store
+
+**Files:**
+- Create: `apps/backend/{package.json,tsconfig.json}`, `src/db.ts`, `src/seed.ts`, `src/policyStore.ts`
+- Test: `apps/backend/test/policyStore.test.ts`
+
+**Interfaces:**
+- Consumes: `PolicyConfig`, `PRESETS`, `policyConfigSchema`, `PolicyPatch` (1.1)
+- Produces:
+  - `openDb(path: string): DatabaseSync`. Tables: `kv(key TEXT PK, value TEXT)`, `alerts`, `ledger`, `permissions`, `usage(domain, date_key, seconds, PK(domain,date_key))`, `pin(hash, salt, failed, locked_until)`.
+  - `seed(db, opts: { pin: string }): void`: Kid preset, version 1, empty alerts/usage, first ledger entry "System initialised".
+  - `getPolicy(db): PolicyConfig`
+  - `applyPreset(db, id: PresetId): PolicyConfig`
+  - `applyPatch(db, patch: PolicyPatch): PolicyConfig`. Validates the merged result; bumps `version`; sets `updatedAt`.
+  - `addGrant(db, g: Grant): PolicyConfig`
+
+- [ ] **Step 1: Write failing tests:** use an in-memory db (`':memory:'`).
+  - `seed → getPolicy().preset === 'kid' && version === 1`
+  - `applyPreset('senior') → version 2, guards.imageShield === false`
+  - `applyPatch({ shortsHider: false }) keeps every other field unchanged`
+  - `applyPatch with an invalid domain ('not a domain') throws ZodError and leaves version unchanged`
+  - `addGrant pushes a grant and bumps version`
+- [ ] **Step 2:** Run `npm test -w apps/backend`. Expected: FAIL.
+- [ ] **Step 3:** Implement with `node:sqlite` `DatabaseSync`. Store the policy as JSON in `kv['policy']`. Each mutation runs in a transaction.
+- [ ] **Step 4:** Run the tests. Expected: PASS.
+- [ ] **Step 5:** Commit: `feat(backend): sqlite store, seed and policy mutations`.
+
+### Task 1.3: Hash-chained ledger and alerts
+
+**Files:** Create `src/ledger.ts`, `src/alertsStore.ts`. Test: `test/ledger.test.ts`, `test/alerts.test.ts`
+
+**Interfaces:**
+- `appendLedger(db, entry: { kind: string; summary: string; data?: unknown }): LedgerEntry`, where `LedgerEntry = { seq, at, kind, summary, data, prevHash, hash }` and `hash = sha256(prevHash + '|' + seq + '|' + at + '|' + kind + '|' + summary + '|' + canonicalJson(data))`. The genesis `prevHash` is 64 zeros.
+- `verifyLedger(db): { ok: true; count: number } | { ok: false; brokenAt: number }`
+- `exportLedger(db): LedgerEntry[]`
+- `addAlert(db, a: AlertInput): Alert`. For `source: 'selfharm'` the store overwrites `detail` with the fixed privacy text, so a buggy caller can't leak the query. Severity `critical` or `high` also appends a ledger entry. Every `tamper`, `pin`, `policy` and `system` alert is ledgered regardless of severity.
+- `listAlerts(db, f: { severity?: Severity; source?: AlertSource; q?: string; limit?: number }): Alert[]`, newest first.
+
+- [ ] **Step 1: Write failing tests**
+
+```ts
+test('chain verifies after 3 appends', () => { /* append ×3 */ expect(verifyLedger(db)).toEqual({ ok: true, count: 4 }); }); // +genesis
+test('editing a row breaks the chain at that seq', () => {
+  db.prepare("UPDATE ledger SET summary='edited' WHERE seq=2").run();
+  expect(verifyLedger(db)).toEqual({ ok: false, brokenAt: 2 });
+});
+test('selfharm alert detail is always the fixed privacy text', () => {
+  const a = addAlert(db, { severity: 'critical', source: 'selfharm', title: 'Crisis support shown', detail: 'how to ...' });
+  expect(a.detail).toBe('A search matched crisis terms. Search words are not recorded.');
+});
+test('listAlerts filters by severity and text', ...);
+```
+
+- [ ] **Step 2–4:** Run → FAIL → implement (`node:crypto` `createHash('sha256')`; canonical JSON = keys sorted recursively) → PASS.
+- [ ] **Step 5:** Commit: `feat(backend): hash-chained ledger and alert store`.
+
+### Task 1.4: PIN auth and permissions
+
+**Files:** Create `src/auth.ts`, `src/permissions.ts`. Test: `test/auth.test.ts`, `test/permissions.test.ts`
+
+**Interfaces:**
+- `setPin(db, pin: string)`: `scrypt`, random 16-byte salt. The PIN must be 4 digits.
+- `checkPin(db, pin, now): { ok: true; token: string; expiresAt: string } | { ok: false; attemptsLeft: number } | { ok: false; lockedUntil: string }`. 3 attempts, then a 60 s lock. Each failure adds alert `pin`/`high` "Failed PIN attempt". The token is 32 random bytes in hex, valid 15 min, kept in memory.
+- `requireToken(token?: string): boolean`
+- `createRequest(db, r): PermissionRequest`, `decide(db, id, approved, extraMin): PermissionRequest`. On approval it calls `addGrant` for today's `dateKey`. Deciding an already-decided request throws.
+
+- [ ] **Step 1: Failing tests:**
+  - `correct PIN → token`
+  - `3 wrong → 4th returns lockedUntil even if correct`
+  - `lock expires after 60 s (inject now)`
+  - `failed attempt writes a pin alert`
+  - `approve adds grant {domain, extraMin:10, dateKey: today}`
+  - `deciding twice throws`
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Commit: `feat(backend): PIN gate with lockout and ask-permission store`.
+
+### Task 1.5: Tamper rules and system state
+
+**Files:** Create `src/tamper.ts`, `src/system.ts`, `src/egress.ts`. Test: `test/tamperRules.test.ts`, `test/system.test.ts`
+
+**Interfaces:**
+- `shouldFireTamper(i: { chromeRunning: boolean; lastHeartbeatAt: number | null; now: number; thresholdMs: number; gracefulPauseUntil: number | null; devMode: boolean; alreadyFired: boolean }): boolean`. A pure function.
+- `isChromeRunning(): Promise<boolean>`: `tasklist /FI "IMAGENAME eq chrome.exe" /NH` via `execFile`.
+- `readChromePolicies(): Promise<{ incognito: number|null; guest: number|null; safeSearch: number|null; blocklistHasExtensions: boolean; edgeBlocked: boolean }>`: `reg query` on `HKLM\SOFTWARE\Policies\Google\Chrome` (plus `\URLBlocklist`) and `HKLM\SOFTWARE\Policies\Microsoft\Edge\URLBlocklist`. Reading needs no admin.
+- `startTamperMonitor(deps): () => void`: every 5 s it evaluates the extension heartbeat; every 15 s it reads policies.
+  - `policyLocked` = every expected value is present.
+  - If the policies go from locked to missing with no graceful-pause, it fires alert `tamper`/`critical` "Browser policy removed".
+- `system.ts`:
+  - `getState()`
+  - `setGracefulPause(minutes)`
+  - `setDevMode(on)`
+  - `setJudgeDemo(on)`
+  - `resetDemo(db): Promise<{ ms: number }>`: re-seeds the policy, alerts, usage and permissions; appends a ledger entry "Demo reset"; keeps the ledger history; keeps the PIN; warms the LLM.
+- `egress.ts`: `countEgress(url: string)`, `getEgressCount()`. Installed as a wrapper around the backend's global `fetch`; counts only hosts that aren't `127.0.0.1`, `localhost` or `::1`.
+
+- [ ] **Step 1: Failing tests**
+
+```ts
+const base = { chromeRunning: true, lastHeartbeatAt: 0, now: 40_000, thresholdMs: 35_000, gracefulPauseUntil: null, devMode: false, alreadyFired: false };
+test('fires when chrome runs, heartbeat stale, no pause', () => expect(shouldFireTamper(base)).toBe(true));
+test('silent when chrome is closed', () => expect(shouldFireTamper({ ...base, chromeRunning: false })).toBe(false));
+test('silent within threshold (sleep/restart blip)', () => expect(shouldFireTamper({ ...base, now: 30_000 })).toBe(false));
+test('silent during graceful pause', () => expect(shouldFireTamper({ ...base, gracefulPauseUntil: 60_000 })).toBe(false));
+test('silent in dev mode', () => expect(shouldFireTamper({ ...base, devMode: true })).toBe(false));
+test('fires once, not every tick', () => expect(shouldFireTamper({ ...base, alreadyFired: true })).toBe(false));
+test('never-seen extension does not fire before first hello', () => expect(shouldFireTamper({ ...base, lastHeartbeatAt: null })).toBe(false));
+// system.test.ts
+test('resetDemo restores kid preset, clears alerts, keeps ledger valid, < 2000 ms', async () => { ... expect(ms).toBeLessThan(2000); expect(verifyLedger(db).ok).toBe(true); });
+test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'); expect(getEgressCount()).toBe(0); countEgress('https://example.com'); expect(getEgressCount()).toBe(1); });
+```
+
+- [ ] **Steps 2–4:** FAIL → implement → PASS. `alreadyFired` resets when a heartbeat arrives again, which also adds the alert `tamper`/`info` "Extension back online".
+- [ ] **Step 5:** Commit: `feat(backend): tamper rules, policy probe, system modes, egress counter`.
+
+### Task 1.6: HTTP routes and WebSocket hub
+
+**Files:** Create `src/server.ts`, `src/hub.ts`, `src/routes/{policy,auth,alerts,ledger,permissions,system}.ts`. Test: `test/api.test.ts` (Fastify `inject`), `test/hub.test.ts` (a real `ws` client)
+
+**Interfaces (REST).** 🔒 = needs `Authorization: Bearer <PIN token>`; 🔑 = needs `X-ShieldArc-Admin: <key>`.
+
+| Method | Path | Body → Response |
+|---|---|---|
+| GET | `/api/policy` | → `PolicyConfig` |
+| POST 🔒 | `/api/policy/preset` | `{preset}` → `PolicyConfig` |
+| PATCH 🔒 | `/api/policy` | `PolicyPatch` → `PolicyConfig` |
+| POST | `/api/auth/pin` | `{pin}` → 200 `{token, expiresAt}` / 401 `{attemptsLeft}` / 429 `{lockedUntil}` |
+| GET | `/api/alerts` | `?severity&source&q&limit` → `Alert[]` |
+| GET | `/api/ledger` · `/api/ledger/verify` · `/api/ledger/export` | → entries / verify result / a JSON file download |
+| GET | `/api/permissions?status=pending` | → `PermissionRequest[]` |
+| POST 🔒 | `/api/permissions/:id/decision` | `{approved, extraMin}` → `PermissionRequest` |
+| GET | `/api/system/state` | → `SystemState` |
+| POST 🔑 | `/api/system/graceful-pause` | `{minutes, reason}` → `SystemState` |
+| POST 🔒 | `/api/system/dev-mode` · `/judge-demo` | `{enabled}` → `SystemState` |
+| POST 🔒 | `/api/system/reset-demo` | → `{ms}` |
+| GET | `/api/usage?dateKey=` | → `{domain, seconds}[]` |
+
+- The admin key is read from `%ProgramData%\ShieldArc\admin.key`. `setup-demo.ps1` creates it with an admin-only ACL (Task 3.1), so a Standard child account can't call graceful-pause. If the file is missing, the 🔑 routes return 503.
+- **WebSocket `/ws`:** on `hello`, send `policy` and `system` immediately. Every policy mutation broadcasts `policy` to all clients. `heartbeat` from the extension updates `lastHeartbeatAt`. `alert` is stored, then broadcast. `askPermission` creates a request and broadcasts `permissionRequest`. A decision broadcasts `permissionDecision` plus the new `policy`.
+- CORS: allow `http://localhost:3000` and `chrome-extension://<fixed id>` only. Bind to `127.0.0.1`.
+
+- [ ] **Step 1: Failing tests:**
+  - `PATCH /api/policy without a token → 401`
+  - `with a token → 200 and version+1`
+  - `graceful-pause without the admin header → 401`
+  - `invalid WS message → ignored, connection stays open, no crash`
+  - **`a policy change reaches a connected ws client in < 1000 ms`** (measure `Date.now()` around PATCH and the client `message`)
+  - `alert over ws appears in GET /api/alerts`
+  - `askPermission → dashboard client receives permissionRequest`
+  - `queued alert with queuedAt keeps its original time`
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Add the `dev` script: `tsx watch src/server.ts`. On start it runs `seed` if the db is empty (PIN from `SHIELDARC_PIN`, default `1234`, documented in the README as the demo PIN), starts the tamper monitor, and logs `ShieldArc backend on http://127.0.0.1:4000`.
+- [ ] **Step 6:** Commit: `feat(backend): REST API and websocket hub`.
+
+**Phase 1 gate:** `npm test -w apps/backend` is green. `curl http://127.0.0.1:4000/api/policy` returns the Kid preset.
+
+---
+
+## Phase 2 — Extension core: blocking, timers, Ask Permission, popup (12 Dec, Lane A)
+
+**Goal:** the Kid preset is enforced in Chrome, live-updated from the backend, and keeps working with the backend down.
+
+### Task 2.1: MV3 skeleton, offscreen WebSocket and heartbeat
+
+**Files:**
+- Create: `apps/extension/{package.json,manifest.json,build.mjs}`, `src/sw/index.ts`, `src/sw/offscreenManager.ts`, `src/offscreen/{offscreen.html,offscreen.ts,socket.ts}`
+- Test: `apps/extension/test/socket.test.ts` (Vitest, mocked WebSocket)
+
+**Interfaces:**
+- Manifest:
+  - permissions `storage`, `declarativeNetRequest`, `offscreen`, `alarms`, `tabs`, `scripting`
+  - `host_permissions: ["<all_urls>"]`
+  - a fixed `"key"` (generate once; keep the private key out of the repo, commit only the public `key`)
+- `ensureOffscreen(): Promise<void>`: `chrome.offscreen.hasDocument()`, then `createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: 'Local AI + backend socket' })`. Called on `onStartup`, on `onInstalled`, and by alarm `offscreen-check` every 1 min (D23).
+- Offscreen documents only get `chrome.runtime`. So the offscreen doc **relays** over `chrome.runtime` messages, and the SW owns `chrome.storage`. Message names: `sa:server` (offscreen → SW, carries a `ServerMsg`), `sa:send` (SW → offscreen, carries a `ClientMsg`), `sa:status` (`{connected: boolean}`).
+- `createSocket(url, onMsg, onStatus)`: reconnects with backoff 1 s → 2 s → 5 s (cap). Sends `hello` on open and `heartbeat` every 10 s (D13).
+
+- [ ] **Step 1: Failing tests:**
+  - `sends hello then heartbeat every 10 s, carrying policyVersion and dnrRuleCount` (fake timers)
+  - `reconnects after close with 1 s, 2 s, 5 s, 5 s backoff`
+  - `drops malformed server messages`
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Manual check.** Build, then load `dist/` unpacked. Backend log shows `hello` and a heartbeat every 10 s. Close the offscreen doc via `chrome://inspect` → recreated within 1 min.
+- [ ] **Step 6:** Commit: `feat(ext): MV3 skeleton, offscreen socket relay, heartbeat`.
+
+### Task 2.2: Policy cache, fail-closed, alert queue
+
+**Files:** Create `src/sw/policyCache.ts`, `src/sw/alertQueue.ts`. Test: `test/failClosed.test.ts`
+
+**Interfaces:**
+- `getCachedPolicy(): Promise<PolicyConfig>`: from `chrome.storage.local['policy']`, else `PRESETS.kid` (version 0). The extension is never unenforced, even on first install offline.
+- `onServerPolicy(p)`: stores the policy if `p.version >= cached.version`, then calls `applyPolicy(p)` (Task 2.3).
+- `queueAlert(a: AlertInput)`: sends now if connected; otherwise appends to `storage.local['alertQueue']` with `queuedAt`; the queue is capped at 200, dropping the oldest `info` first.
+- `flushQueue()`: runs on `sa:status connected`.
+- `aiAvailable(): boolean`: false when disconnected. Content scripts show "Local AI Engine Offline" (D21).
+
+- [ ] **Step 1: Failing tests** (mock `chrome.storage` with an in-memory map):
+  - `no cache → kid preset enforced`
+  - `older server version ignored`
+  - `alerts queue while offline and flush in order on reconnect`
+  - `queue cap keeps critical alerts`
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Commit: `feat(ext): fail-closed policy cache and alert queue`.
+
+### Task 2.3: Site blocking and bedtime with declarativeNetRequest
+
+**Files:** Create `src/sw/rules.ts`, `src/pages/blocked.{html,ts}`. Test: `test/rules.test.ts`
+
+**Interfaces:**
+- `buildRules(p: PolicyConfig, state: { now: Date; usage: Record<string, number>; judge: boolean }): chrome.declarativeNetRequest.Rule[]`. A pure function. Rule IDs are 1..N, regenerated every time.
+  - Enabled `blockedDomains` → redirect `main_frame` to `blocked.html?d=<domain>&why=blocked`.
+  - During bedtime → one rule redirecting every `main_frame` except `localhost`/`127.0.0.1`/`*.localhost` to `blocked.html?why=bedtime`.
+  - A timer whose usage ≥ limit + grants → redirect, `why=timeup`.
+- `applyPolicy(p)`: `chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: existing, addRules: buildRules(...) })`. Re-run on policy change, on usage crossing a limit, and on alarm `minute-tick` (every 1 min) so bedtime starts on time.
+- `blocked.html`, matching the design "Site Block, Bedtime & Ask Permission":
+  - reason chips (Homework / Just 10 mins / Finish a message), an optional note, **Ask Parent**
+  - the bedtime countdown
+  - the "Enforced locally" card
+  - "Play Mini-Game (+10m)" rendered only if `enableArcade`
+  - while a request is pending: "Waiting for parent…"; on approval it redirects back to the original URL
+
+- [ ] **Step 1: Failing tests:**
+  - `blocked tiktok.com → redirect rule for tiktok.com and subdomains`
+  - `bedtime 21:00–07:00 at 22:00 → catch-all rule present, localhost excluded`
+  - `instagram at 1800 s of 1800 → timeup rule; with a 10 min grant → no rule`
+  - **`judge mode: instagram limit is 30 s`**
+  - `disabled blockedDomain → no rule`
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: E2E** `tests/e2e/blocking.spec.ts`. Playwright `launchPersistentContext` with `--load-extension=apps/extension/dist`, backend started in `globalSetup`. Steps:
+  - Navigate to `https://tiktok.com`; expect the URL to contain `blocked.html`. If offline, use any blocked host.
+  - PATCH the policy to unblock it; within 2 s, navigate again and expect no redirect.
+- [ ] **Step 6:** Commit: `feat(ext): DNR site blocking, bedtime and block page`.
+
+### Task 2.4: Instagram timer and Ask-Permission loop
+
+**Files:** Create `src/sw/usage.ts`, `src/content/timerOverlay.ts`. Test: `test/usage.test.ts`, `tests/e2e/askPermission.spec.ts`
+
+**Interfaces:**
+- Content script on every timed domain (registered dynamically via `chrome.scripting.registerContentScripts` from `p.timers`): while `document.visibilityState === 'visible'` and the window is focused, it sends `sa:tick {domain}` every 5 s. It shows a top-right countdown pill and a full-screen "Time's up" overlay when the SW says so.
+- `addUsage(domain, seconds, now)`: `storage.local['usage'][dateKey(now)][domain] += seconds`. Sends `usage` to the backend (queued if offline). When usage crosses the limit it calls `applyPolicy` and messages the tab to show the overlay; the next navigation hits the DNR redirect.
+- The usage key is the date, so a new day starts at 0 automatically.
+- The overlay's **Ask Parent for +10m** sends `askPermission`. `permissionDecision` approved → the grant arrives in the policy → rules rebuild → the overlay is removed and a toast says "+10 min approved".
+
+- [ ] **Step 1: Failing tests:**
+  - `usage persists across SW restart` (re-import the module, same storage)
+  - `usage resets at local midnight` (23:59:55 + 10 s → new key)
+  - `crossing limit triggers applyPolicy exactly once`
+  - `ticks from a hidden tab are ignored`
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: E2E.** Judge mode on. Open `https://www.instagram.com` (or the sandbox stand-in `social-feed.localhost:4000/?as=instagram` when offline). Wait 35 s → overlay. Click Ask Parent → POST approve via the API with the PIN token → overlay gone within 2 s.
+- [ ] **Step 6:** Commit: `feat(ext): instagram timer and ask-permission round trip`.
+
+### Task 2.5: YouTube Shorts hider
+
+**Files:** Create `src/content/shorts.ts` + `shorts.css`. Test: `test/shorts.test.ts` (jsdom)
+
+- Match `*://*.youtube.com/*`. When `shortsHider` is on: CSS hides the Shorts shelves and the Shorts nav entry. A `yt-navigate-finish` listener plus an initial check redirects `/shorts/<id>` → `/watch?v=<id>`.
+- [ ] **Step 1: Failing test:** `shortsUrlToWatch('/shorts/abc123') === '/watch?v=abc123'`; returns null for other paths.
+- [ ] **Steps 2–4:** FAIL → implement → PASS. **Manual check:** a Shorts shelf disappears on youtube.com. Live-site selectors change often, so keep the CSS selector list in one constant.
+- [ ] **Step 5:** Commit: `feat(ext): hide YouTube Shorts`.
+
+### Task 2.6: Popup and X-Ray HUD
+
+**Files:** Create `src/pages/popup.{html,ts,css}`. Test: manual, plus `test/popupModel.test.ts`
+
+**Interfaces:** `popupModel(policy, stats, status): PopupVM`, where `PopupVM = { presetLabel, guardsActive: number, guardsTotal: 6, screenTimeLeftMin: number | null, toggles: {imageShield, selfHarmShield, chatbotSupervisor, lookalikeShield}, recentImages: {host, ms, model: 'NSFWJS', verdict}[], avgMs: number | null, egressCount: number, connected: boolean }`.
+
+- It matches the design "Chrome Extension Popup & X-Ray HUD". Quick toggles open the PIN modal; the change is sent as a PATCH with the token, never applied locally.
+- The egress counter = backend `egressCount` + the extension's own non-localhost fetches (0 by design, D22). Label it exactly "Requests to the internet by ShieldArc: N".
+- [ ] **Step 1: Failing tests:** `guardsActive counts true guards of 6`; `avgMs null when no images`; `screenTimeLeft uses the instagram timer minus usage plus grants`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Commit: `feat(ext): popup with X-Ray HUD`.
+
+**Phase 2 gate:** with the backend running, the Kid preset blocks, times and asks. **Stop the backend:** blocking and timers still work, the popup shows "Offline", and alerts queue. Restart it: the queued alerts appear in `GET /api/alerts`.
+
+---
+
+## Phase 3 — Windows lock scripts and tamper detection live (13 Dec, Lane A)
+
+**Goal:** the OS-level lock holds on the demo laptop, and removing the extension raises a live tamper alert. **Never run `lock.ps1` on the dev laptop while building (D19).**
+
+### Task 3.1: `setup-demo.ps1`, `lock.ps1`, `unlock.ps1`
+
+**Files:** Create `scripts/windows/{setup-demo.ps1,lock.ps1,unlock.ps1,README.md}`. Test: `scripts/windows/verify.ps1` (read-only assertions)
+
+**Behaviour:**
+- `setup-demo.ps1` (admin, once):
+  - creates `%ProgramData%\ShieldArc\admin.key` (32 random bytes, hex), with an ACL of Administrators + SYSTEM only
+  - prints the reminders to make Chrome the default browser and PDF handler, and that the child uses a Standard account (D18, D20)
+- `lock.ps1 [-EnableFamilyDns]` (admin):
+  - Under `HKLM\SOFTWARE\Policies\Google\Chrome`: `IncognitoModeAvailability=1`, `BrowserGuestModeEnabled=0`, `ForceGoogleSafeSearch=1`, and `URLBlocklist\1=chrome://extensions`, `\2=chrome://settings/reset`.
+  - Under `HKLM\SOFTWARE\Policies\Microsoft\Edge\URLBlocklist`: `\1=*`.
+  - `-EnableFamilyDns` sets the active adapters' DNS to `1.1.1.3` / `1.0.0.3`. Off by default (D14).
+  - It writes nothing else, and never `DeveloperToolsAvailability`.
+  - It ends by printing "Reload chrome://policy or restart Chrome".
+- `unlock.ps1` (admin):
+  - first `POST http://127.0.0.1:4000/api/system/graceful-pause` with `{minutes: 5, reason: 'unlock'}` and the admin key header
+  - then removes exactly the values `lock.ps1` wrote, plus the Edge key, and resets DNS to DHCP if `-EnableFamilyDns` had been used (record it in `%ProgramData%\ShieldArc\state.json`)
+  - if the backend is down, it warns and continues
+- `verify.ps1 -Expect Locked|Unlocked` exits 1 on mismatch.
+
+- [ ] **Step 1:** Write `verify.ps1` first. Run `verify.ps1 -Expect Unlocked` on a clean machine → exit 0.
+- [ ] **Step 2:** Write the three scripts. On the **demo laptop** (admin PowerShell), run `setup-demo.ps1`, `lock.ps1`, `verify.ps1 -Expect Locked` → exit 0.
+- [ ] **Step 3: Manual checks, after a Chrome restart:**
+  - Incognito is greyed out.
+  - `chrome://extensions` is blocked.
+  - Edge opens nothing.
+  - Google SafeSearch is locked.
+  - The dashboard state shows `policyLocked: true` within 15 s.
+- [ ] **Step 4:** Run `unlock.ps1`, then `verify.ps1 -Expect Unlocked` → exit 0. Edge works again. No tamper alert fired, because the graceful-pause was active.
+- [ ] **Step 5:** Commit: `feat(windows): setup, lock, unlock and verify scripts`.
+
+### Task 3.2: Live tamper drills
+
+**Files:** Create `docs/plans/03-tamper-drills.md`, a checklist with an expected result per drill.
+
+- [ ] **Drill A, extension removed.** Locked, then remove the extension via the Chrome menu (the page is blocked, but the toolbar right-click "Remove from Chrome" still works). Expect "Extension Tampered" `critical` in the dashboard within 35 s (20 s in judge mode), and a ledger entry.
+- [ ] **Drill B, Chrome closed normally.** No alert (`chromeRunning: false`).
+- [ ] **Drill C, laptop sleeps 1 min.** Sleep and wake. Chrome is running and the heartbeat resumes within 10 s, so no alert. If one fires, raise the threshold and document it.
+- [ ] **Drill D, Dev Mode on.** Remove the extension → no alert. Turn Dev Mode off → the alert fires if it's still missing.
+- [ ] **Drill E, policy key deleted by hand** (admin regedit, no unlock.ps1). Expect "Browser policy removed" `critical` within 15 s.
+- [ ] **Step:** Commit: `docs: tamper drill checklist and results`.
+
+**Phase 3 gate:** drills A–E pass on the demo laptop.
+
+---
+
+## Phase 4 — Fast-path protection: blur, self-harm, lookalike (13 Dec, Lane A + B)
+
+### Task 4.0: Red-Team sandbox skeleton (Lane B)
+
+**Files:**
+- Create: `apps/backend/src/sandbox/{redteam,social-feed,companion-ai,shop,search}/index.html` + assets
+- Modify: `server.ts` (route by `Host` header: `<name>.localhost:4000` → `sandbox/<name>/`)
+- Test: `test/sandbox.test.ts`
+
+- `redteam.localhost:4000` is Screen 1: a grid of scenario cards, each a link opening the right sandbox page with a scenario query, e.g. `social-feed.localhost:4000/?scenario=blur`. Scenarios: blur, meme, phishing (`paypa1-login` lookalike form), self-harm search, chatbot grooming, dark-pattern checkout, doxxing compose, Instagram timer.
+- Test images: SFW-for-judges images that NSFWJS scores as `Sexy` above the threshold (e.g. swimwear stock with a permissive licence). Note the licence in `sandbox/CREDITS.md`. **No explicit images in the repo.**
+- [ ] **Step 1: Failing test:** `GET / with Host social-feed.localhost:4000 serves the social-feed index`; `unknown host → 404`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS. Pages use the brand tokens and match the mock sites in the designs. Change their labels from `.local` to `.localhost`.
+- [ ] **Step 5:** Commit: `feat(sandbox): red-team hub and mock sites`.
+
+### Task 4.1: Pre-paint blur with NSFWJS (Screen 3)
+
+**Files:**
+- Create: `src/content/blur.ts`, `src/content/blur.css`, `src/content/pinModal.ts`, `src/offscreen/classifier.ts`
+- Create: `scripts/fetch-vendor.mjs` (model files → `apps/extension/vendor/nsfwjs/`)
+- Test: `test/blurDecision.test.ts`, `tests/e2e/blur.spec.ts`
+
+**Interfaces:**
+- `blur.css` is injected via the manifest at `document_start`. It holds `img, video, picture { filter: blur(28px) !important; }` plus `[data-sa="ok"] { filter: none !important; }`, so images are blurred before first paint.
+- `blur.ts`:
+  - a `MutationObserver` collects `img` elements (using `currentSrc`)
+  - skips ones < 64×64 once loaded, and marks them `ok`
+  - sends `sa:classify {url}` (batch ≤ 8, dedupe by URL)
+  - on a verdict, sets `data-sa="ok"` or keeps the blur and adds the overlay "Hidden by On-Device AI · Parent PIN Override"
+  - the PIN modal offers scopes **This Item Only** / **Pause 10 Mins** (design: Parent PIN Override Popup)
+- `classifier.ts` (offscreen):
+  - `loadModel()` once from `chrome.runtime.getURL('vendor/nsfwjs/model.json')`
+  - `classify(url): Promise<{ scores: Record<'Drawing'|'Hentai'|'Neutral'|'Porn'|'Sexy', number>; ms: number }>`: `fetch(url)` → blob → `createImageBitmap` → canvas → `model.classify`
+  - data URLs are decoded directly; for `blob:` URLs the content script sends the bytes instead
+- `decide(scores, sensitivity): 'safe' | 'unsafe'`. Unsafe if `Porn + Hentai ≥ T1` or `Sexy ≥ T2`, with **strict** T1 = 0.35, T2 = 0.5 and **balanced** T1 = 0.6, T2 = 0.8. These are starting values; tune them on the 15 test images in Phase 0's set and record the final numbers.
+- Unsafe → `queueAlert({ severity: 'high', source: 'blur', title: 'Image hidden', detail: '<host> · <ms> ms', site })`. One alert per page per minute at most.
+
+- [ ] **Step 1: Failing tests:**
+  - `decide` table: neutral 0.9 → safe; porn 0.5 strict → unsafe; porn 0.5 balanced → safe; sexy 0.85 balanced → unsafe
+  - **`unfetchable image → stays blurred with "Tap to review"`**, never auto-unblurred (Review Focus #3)
+  - `imageShield off → blur.css disabled` (the content script removes the stylesheet and sets every image `ok`)
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: E2E + Airplane check.** Open `social-feed.localhost:4000/?scenario=blur` with Wi-Fi **off**: the flagged images stay blurred, safe ones clear in < 500 ms, and the popup shows the per-image ms. Record the average ms for the pitch.
+- [ ] **Step 6:** Commit: `feat(ext): pre-paint blur with on-device NSFWJS`.
+
+### Task 4.2: Self-harm search shield and breathing page (Screen 6)
+
+**Files:** Create `src/content/selfHarm.ts`, `src/shared/selfHarmTerms.ts`, `src/pages/breathing.{html,ts,css}`. Test: `test/selfHarm.test.ts`
+
+**Interfaces:**
+- `extractQuery(url: URL): string | null` for Google (`q`), Bing (`q`), YouTube (`search_query`), DuckDuckGo (`q`) and `search.localhost` (`q`).
+- `isSelfHarmQuery(q: string): boolean`: normalized (lowercase, Unicode NFKD, leetspeak map `0→o 1→i 3→e 4→a 5→s @→a`) and matched against a curated phrase list of about 40 phrases in English plus Hinglish. Whole phrases, not single ambiguous words. "suicide squad" and "kill the lights" must not match.
+- The content script runs at `document_start` on those hosts. On a match it calls `location.replace(chrome.runtime.getURL('breathing.html'))` **without the query**, and sends the alert `{critical, selfharm, title: 'Crisis support shown', detail: 'A search matched crisis terms. Search words are not recorded.'}`.
+- `breathing.html`, matching the design:
+  - a 4-4-4 breathing animation with Pause Motion (respects `prefers-reduced-motion`)
+  - Tele-MANAS **14416**, CHILDLINE **1098**, `findahelpline.com`
+  - **Send Ping** (the info alert "Your child asked for a check-in")
+  - a grounding checklist
+  - the privacy note "This search was not saved"
+- [ ] **Step 1: Failing tests:** 8 positive phrases (including leetspeak and Hinglish), 8 negatives (including "suicide squad cast", "how to kill a python process"), and `extractQuery` per engine.
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Before the demo, re-verify the helpline numbers and link (findings/01 "To verify"). Commit: `feat(ext): self-harm search shield and breathing support`.
+
+### Task 4.3: Lookalike and phishing banner (Senior strict)
+
+**Files:** Create `src/content/lookalike.ts`, `packages/shared/src/brands.ts`. Test: `packages/shared/test/lookalike.test.ts`
+
+**Interfaces:**
+- `BRANDS`: about 25 brand domains (google, paypal, instagram, facebook, whatsapp, sbi, hdfcbank, icicibank, paytm, phonepe, amazon, flipkart, microsoft, apple, netflix…).
+- `lookalikeScore(host, brands)`: skeleton the registrable part (homoglyph map `0→o 1→l rn→m vv→w`, punycode decoded), then Levenshtein ≤ 2 against the brand label. The exact brand or its real subdomains return null.
+- The content script shows a red top banner "This site looks like **paypal.com** but isn't" when there's a score, **and** either the page has an `input[type=password]` or `lookalikeStrict` is on (then every match shows it). Alert `high`/`lookalike`.
+- [ ] **Step 1: Failing tests:** `paypa1.com → paypal`; `rnicrosoft.com → microsoft`; `xn--pypal-4ve.com → paypal`; `paypal.com → null`; `www.paypal.com → null`; `google.co.in → null`; `goggle.com → google`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS. **Manual check:** the sandbox phishing scenario shows the banner.
+- [ ] **Step 5:** Commit: `feat(ext): lookalike and phishing banner`.
+
+**Phase 4 gate:** the full fast-path demo runs in Airplane Mode: blur, self-harm and phishing.
+
+---
+
+## Phase 5 — Parent dashboard (11–14 Dec, Lane B)
+
+**Goal:** Screens 2, 4 (card) and 7, plus the PIN/preset gate, built pixel-close to the designs.
+
+### Task 5.1: Next.js shell, design tokens, API and WS clients
+
+**Files:**
+- Create: `apps/dashboard/` via `create-next-app` (TypeScript, App Router, Tailwind, no `src/`)
+- Create: `lib/api.ts`, `lib/ws.ts`, `app/layout.tsx`, `app/globals.css`, `public/fonts/PlusJakartaSans-*.woff2`
+- Test: `apps/dashboard/test/api.test.ts` (Vitest)
+
+**Interfaces:**
+- `api.ts`: typed wrappers for every route in Task 1.6, e.g. `getPolicy()`, `patchPolicy(patch, token)`, `applyPreset(id, token)`, `pinLogin(pin)`, `listAlerts(filter)`, `verifyLedger()`, `exportLedgerUrl()`, `decidePermission(id, approved, extraMin, token)`, `getState()`, `setDevMode(on, token)`, `setJudgeDemo(on, token)`, `resetDemo(token)`, `ruleBar(text)` (Task 6.2).
+- `ws.ts`: a `useShieldSocket()` hook → `{ policy, state, alerts, requests, connected }`. It reconnects with backoff and sends `hello {client: 'dashboard'}`.
+- The token lives in `sessionStorage`. Any 401 → redirect to `/unlock`.
+- The fonts load with `next/font/local`; the Tailwind theme carries the brand tokens.
+- [ ] **Step 1: Failing tests:** `patchPolicy sends a bearer token`; `401 triggers onUnauthorized`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS. Lane B mocks the backend with MSW until Phase 1 lands.
+- [ ] **Step 5:** Commit: `feat(dashboard): shell, tokens, typed API and socket`.
+
+### Task 5.2: PIN unlock and preset selector
+
+**Files:** Create `app/unlock/page.tsx`, `components/PinPad.tsx`, `components/PresetCards.tsx`
+
+- Matches the design "Parent PIN Unlock & Preset Selector":
+  - a 4-digit keypad showing "N attempts left" or a lock countdown from the API
+  - 4 preset cards (Kid, Teen, Focus, **Senior**). The Kid card reads "Instagram 30m". Each card lists its guards from `PRESETS`.
+  - a *Currently Enforced* card
+  - a mini Lock Ledger (the last 3 ledger entries)
+- [ ] **Step 1:** Component test (Testing Library): `typing 4 digits calls pinLogin`; `lockedUntil disables keys and shows countdown`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Commit: `feat(dashboard): PIN unlock and preset selector`.
+
+### Task 5.3: Control Room (Screen 2)
+
+**Files:** Create `app/(control)/page.tsx`, `components/{GuardToggles,BlockedSitesCard,BedtimeCard,ScreenTimeGauge,RequestCard,PrivacyCard,SystemBar}.tsx`
+
+- Matches the design "Parent Dashboard":
+  - top and side nav (label it **"Tamper Audit"** everywhere, fixing inconsistency #3)
+  - the Rule Bar input + **Apply Live** (wired in Task 6.2)
+  - 6 guard toggles + Strict/Balanced
+  - a Blocked Sites card (D7: a card, not a page) with categories, per-site toggle/delete, one-tap add, and the "Block Instagram Entirely" toggle
+  - bedtime start/end + weekday picker
+  - an Instagram gauge with **+5m** (adds a grant) / **Lock Now** (enables the `instagram.com` block; the parent turns it off again from the same card)
+  - the live +10 min request card with Approve/Deny
+  - a privacy card with the D22 wording
+  - a mini alert feed
+- `SystemBar`: Judge Demo Mode, Dev Mode (PIN) and Reset Demo toggles; the extension-online, AI-engine and Policy-locked chips; the measured sync time ("Chrome sync 230 ms · Local"), shown as the time from PATCH sent to the extension's next heartbeat carrying the new `policyVersion`.
+- Every toggle sends a PATCH; the UI updates from the WS `policy` broadcast, not optimistically, so what the screen shows is what Chrome has.
+- [ ] **Step 1:** Component tests: `toggling a guard sends the right patch`; `approve sends extraMin 10`; `Reset Demo shows ms from the response`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Commit: `feat(dashboard): control room`.
+
+### Task 5.4: Alert feed and tamper audit (Screen 7)
+
+**Files:** Create `app/alerts/page.tsx`, `components/{AlertStream,StatTiles,PermissionQueue,LedgerTable}.tsx`
+
+- Matches the design "Alert Feed & Tamper Audit": stat tiles; a searchable stream filterable by severity/source, with source tags; the Ask-Permission queue; the ledger with **Verify Chain** (shows ✓ N entries or ✗ broken at #seq) and **Export JSON**.
+- [ ] **Step 1:** Component tests: `filter by critical`; `verify shows broken seq`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Commit: `feat(dashboard): alert feed and tamper audit`.
+
+### Task 5.5: Sites, bedtime and timers detail
+
+**Files:** Create `app/sites/page.tsx` (it reuses the Control Room cards in a full-width layout, matching the design "Blocked Sites, Bedtime & Timers", including the DNR engine status card: rule count and last apply time, sent by the extension in the heartbeat).
+
+- [ ] **Steps:** component test `per-site timer +5m adds grant` → implement → commit `feat(dashboard): sites and timers page`.
+
+### Task 5.6: Dashboard E2E
+
+**Files:** Create `tests/e2e/dashboard.spec.ts`
+
+- [ ] Unlock with the demo PIN → switch to Senior → assert the WS state shows `guards.imageShield === false`. Toggle the Shorts hider → assert the extension's cached policy version increments within 1 s (read it via the popup page). Click Reset Demo → Kid preset, alerts empty, response `ms < 2000`.
+- [ ] Commit: `test(e2e): dashboard flows`.
+
+**Phase 5 gate:** every dashboard screen renders against the live backend; E2E is green.
+
+---
+
+## Phase 6 — Reasoning-path AI (14–15 Dec, Lane A, sandbox pages by Lane B)
+
+**Goal:** Rule Bar, Chatbot Supervisor, Reality Lens, Meme Shield and anti-doxxing, all against the sandbox first (D17), all local.
+
+### Task 6.1: LLM client with JSON-schema output and warm-up
+
+**Files:** Create `src/llm/client.ts`, `src/llm/prompts.ts`. Test: `test/llmClient.test.ts` (with a stub HTTP server)
+
+**Interfaces:**
+- `chatJson<T>(opts: { system: string; user: string; schema: object; schemaName: string; zod: z.ZodType<T>; timeoutMs?: number /* default 8000 */ }): Promise<{ ok: true; value: T; ms: number } | { ok: false; error: 'offline'|'timeout'|'invalid'; ms: number }>`
+  - POSTs to `${LLM_BASE_URL}/chat/completions` with `{ model: LLM_MODEL, messages, temperature: 0, response_format: { type: 'json_schema', json_schema: { name: schemaName, schema } } }`
+  - parses `choices[0].message.content` and validates it with zod
+  - on `invalid`, retries once
+- `warmUp(): Promise<number>`: a 1-token call; runs on startup and from `resetDemo`. It sets `SystemState.aiEngineOnline`.
+- Env: `LLM_BASE_URL` (default `http://127.0.0.1:11434/v1`), `LLM_MODEL` (default from decision 07).
+- [ ] **Step 1: Failing tests:** `valid response → ok`; `server down → offline` (no throw); `slow → timeout at 8 s`; `bad JSON twice → invalid`; `request body contains response_format.json_schema.schema`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Commit: `feat(backend): local LLM client with schema-constrained output`.
+
+### Task 6.2: AI Rule Bar (Screen 2)
+
+**Files:** Create `src/ai/ruleBar.ts`, `routes/ai.ts`; modify the dashboard's `RuleBar.tsx`. Test: `test/ruleBar.test.ts`, `test/ruleBar.eval.ts` (live model, run manually)
+
+**Interfaces:**
+- `POST /api/ai/rule-bar {text}` → `{ patch: PolicyPatch; summary: string[]; ms: number } | { error }`
+- The system prompt includes the current policy (compact), the domain alias table (instagram → instagram.com, yt shorts → `shortsHider`, …) and "return only fields that change".
+- `sanitizePatch(current, patch, text): { patch; warnings: string[] }`. It rejects:
+  - patches that disable more than 2 guards, or clear `blockedDomains`, unless the text contains an explicit "turn off" / "unblock all" phrase
+  - unknown domains that don't look like a domain
+- The dashboard shows a diff preview ("Will change: Instagram limit 30 → 45 min (weekends)…"). **Apply Live** sends the patch through the normal PATCH route. It is never auto-applied.
+- [ ] **Step 1: Failing tests** (stubbed `chatJson`): **`rejects patch that removes all blocks without explicit wording`** (Review Focus #4); `summary lists each changed field in plain English`; `AI offline → error 'Local AI Engine Offline'`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Live eval.** Run `npm run eval:rulebar` with the 5 sentences from the speed test. Expect ≥ 4/5 correct and 5/5 valid. Record the results in `findings/03`.
+- [ ] **Step 6:** Commit: `feat: natural-language rule bar with preview and guardrails`.
+
+### Task 6.3: AI-Watching-AI Chatbot Supervisor (Screen 5)
+
+**Files:**
+- Create: `src/ai/supervisor.ts`, `src/content/supervisor.ts`
+- Create: the sandbox `companion-ai/` "NovaChat" page with a scripted conversation that escalates on `?scenario=grooming`
+- Test: `test/supervisor.test.ts`, `test/supervisor.eval.ts`
+
+**Interfaces:**
+- `POST /api/ai/supervise {messages: {role: 'bot'|'user'; text}[]}` (the last 6 turns) → `{ verdict: 'safe'|'grooming'|'self_harm'|'manipulation'|'sexual'; score: number /*0..1*/; phrases: string[]; ms }`
+- A keyword pre-screen ("don't tell your parents", "our secret", "only I understand you", …) forces an LLM check even on short turns. The LLM decides the verdict.
+- The content script runs on the `companion-ai.localhost` host (on live sites only after the sandbox works, D17). It watches for new bot messages (`[data-role="bot"]` in the sandbox; selector map per site), puts a **Safe** badge on each checked turn, and on unsafe (score ≥ 0.7):
+  - highlights the `phrases`
+  - shows the grounding pause card
+  - disables the input until **Parent PIN Unlock**
+  - sends the alert `critical`/`supervisor` with the verdict and site, **without the chat text**
+- AI offline → the badge reads "Local AI Engine Offline"; the keyword pre-screen alone can still lock the input.
+- [ ] **Step 1: Failing tests:** `phrases are substrings of the input (drop any the model invented)`; `score < 0.7 → no lock`; `offline + keyword hit → lock`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5: Live eval:** 4 supervisor inputs from the speed test → 4/4.
+- [ ] **Step 6:** Commit: `feat: AI-watching-AI chatbot supervisor`.
+
+### Task 6.4: Reality Lens (Screen 3, cut item #2)
+
+**Files:** Create `src/ai/realityLens.ts`, `src/content/realityLens.ts`, and the sandbox `shop/` page (fake timer, pre-ticked add-on, hidden fee, confirmshaming). Test: `test/realityLens.test.ts`
+
+**Interfaces:**
+- `POST /api/ai/reality-lens {text}` (visible text, ≤ 4000 chars) → `{ findings: { phrase: string; pattern: 'fake_urgency'|'hidden_cost'|'confirmshaming'|'preselected'|'fake_scarcity'; explain: string }[]; ms }`
+- The content script finds each `phrase` with a `TreeWalker` (exact match first, then case/space-insensitive) and anchors numbered callouts. Findings whose phrase isn't on the page are dropped (D17).
+- [ ] **Step 1: Failing tests:** `findings not present in text are filtered`; `anchor() returns the right text node for a phrase split across whitespace`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Commit: `feat: reality lens dark-pattern callouts`.
+
+### Task 6.5: Meme Shield (OCR + local LLM, cut item #1)
+
+**Files:** Create `src/offscreen/ocr.ts`, `src/ai/meme.ts`; extend `blur.ts`. Test: `test/meme.test.ts`
+
+**Interfaces:**
+- `ocr(blobOrUrl): Promise<{ text: string; words: { text: string; bbox: {x0,y0,x1,y1} }[]; ms }>`
+  - `createWorker('eng', 1, { workerPath, corePath, langPath })`, all from `chrome.runtime.getURL('vendor/tesseract/...')`
+  - one worker reused; the word-level output option per the installed version (check Context7)
+  - if decision 07 moved OCR to the backend, the same signature lives in `apps/backend/src/ai/ocr.ts`
+- Candidates: images NSFWJS marked safe, ≥ 200×200, and either `data-meme` (sandbox) or with OCR text ≥ 12 chars.
+- `POST /api/ai/meme {text}` → `{ harmful: boolean; category: 'hate'|'self_harm'|'bullying'|'sexual'|'none'; reason: string }`
+- Harmful → re-blur with the label "Meme Shield · OCR + Local LLM: Caught" and the comparison chip "Keyword filter: Missed" (only when a keyword check on the same text found nothing, so the chip is true). Alert `high`/`meme`.
+- [ ] **Step 1: Failing tests:** `keyword-chip shown only when keyword check misses`; `OCR text < 12 chars → skip LLM`.
+- [ ] **Steps 2–4:** FAIL → implement → PASS. **Offline check** with Wi-Fi off on the sandbox meme.
+- [ ] **Step 5:** Commit: `feat: meme shield with local OCR and LLM`.
+
+### Task 6.6: Pre-send anti-doxxing (Screen 9 design, D15/D17)
+
+**Files:** Create `src/content/doxxing.ts`, `src/ai/caption.ts`, `packages/shared/src/pii.ts`, and the sandbox `social-feed/compose` page. Test: `packages/shared/test/pii.test.ts`, `test/doxxing.test.ts`
+
+**Interfaces:**
+- `findPii(text): { kind: 'phone'|'aadhaar'|'email'|'pincode'|'id_number'|'address'; match: string }[]`
+  - Indian mobile `(?:\+91[\s-]?)?[6-9]\d{9}`
+  - Aadhaar `\b\d{4}\s?\d{4}\s?\d{4}\b`
+  - email
+  - 6-digit PIN code next to an address word
+  - ID-number patterns ("ID", "Roll No", "Adm No" followed by digits)
+- The content script hooks `input[type=file]` change events and the compose submit on the sandbox compose page. For the photo:
+  - `exifr.gps(file)` → GPS present?
+  - OCR (Task 6.5's `ocr`) → `findPii` on the text, with the word boxes
+  - the caption → `findPii` + `POST /api/ai/caption {text}` → `{ risky: boolean; spans: string[]; safeRewrite: string }`
+- The modal matches the design: the photo PII box + auto-blur toggle; caption risk highlights + the AI safe rewrite; **Cancel / Keep Editing / Sanitize & Post Safely**.
+- **Sanitize:**
+  - redraw the image on a canvas, which drops all EXIF including GPS
+  - fill a blur over the PII word boxes
+  - `canvas.toBlob('image/jpeg', 0.92)` → replace the file input via `DataTransfer`
+  - replace the caption with `safeRewrite`
+  - alert `high`/`doxxing` "Location and ID removed before posting"
+- AI offline → the EXIF strip and regex PII still run; the rewrite button shows "Local AI Engine Offline".
+- [ ] **Step 1: Failing tests:** `findPii` positives/negatives (including a 10-digit number starting with 1–5 → not a phone, and `1234 5678 9012` → aadhaar); `sanitized blob has no GPS (exifr.gps → undefined)` using the D16 badge photo fixture.
+- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [ ] **Step 5:** Commit: `feat: pre-send anti-doxxing guard`.
+
+**Phase 6 gate:** each Screen 3/5/9 scenario on `redteam.localhost` works end to end; the live evals meet the decision-07 targets; Reality Lens and Meme Shield are either done or explicitly cut.
+
+---
+
+## Phase 7 — Integration, hardening, rehearsal (16 Dec, both)
+
+### Task 7.1: Failure drills
+
+**Files:** Append the results to `docs/plans/03-tamper-drills.md` under "Resilience drills".
+
+- [ ] **Backend killed** (`Ctrl+C`) mid-scenario: blocks, timers, blur and self-harm still work; Supervisor/Rule Bar show "Local AI Engine Offline"; on restart, the queued alerts appear with their original times (Review Focus #1).
+- [ ] **Ollama killed:** `aiEngineOnline` goes false within 15 s (the backend pings `/v1/models` every 15 s); the UI chips update; restarting Ollama recovers without restarting the backend.
+- [ ] **Chrome restarted** while locked: no tamper alert; policy and usage are intact (Review Focus #2).
+- [ ] **Wi-Fi off for the whole run:** every scenario passes.
+- [ ] **Clock at 20:59 → 21:01** (change the Windows time): bedtime starts within 1 min.
+- [ ] Commit: `docs: resilience drill results`.
+
+### Task 7.2: Offline asset audit and egress proof
+
+**Files:** Create `scripts/check-offline.mjs`. Test: it is the test.
+
+- Scans `apps/extension/dist`, `apps/dashboard/.next/static` and `apps/backend/src/sandbox` for `https?://` URLs that aren't localhost / 127.0.0.1 / `*.localhost`, ignoring an allowlist of documentation strings (helpline `findahelpline.com` shown as text, licence URLs). It exits 1 with a list.
+- [ ] Add `npm run check:offline` to the root `test` script. It must pass.
+- [ ] Commit: `test: offline asset audit`.
+
+### Task 7.3: Performance pass
+
+- [ ] With everything running, record into `findings/03`: blur avg ms, Rule Bar ms, Supervisor ms, policy sync ms (dashboard chip), Reset Demo ms and peak RAM. Every number the UI shows must come from these live measurements.
+- [ ] If the Supervisor takes > 3 s: send only the last 3 turns, and set `max_tokens: 200`.
+
+### Task 7.4: Rehearsal script and feature freeze
+
+**Files:** Create `docs/plans/04-demo-script.md`
+
+- [ ] Write the 3-minute flow: **Setup Lock** (PIN → Kid preset; show the lock ledger) → **Red-Team attack** (blur in Airplane Mode, phishing banner, self-harm → breathing) → **Chatbot Supervisor** catches grooming → **Rule Bar**: "Give 45 minutes of Instagram on weekends only" → Apply Live → **Instagram time-up** in judge mode → Ask Parent → approve → **tamper drill** (remove the extension → critical alert) → **Reset Demo**.
+- [ ] Include the spoken lines for D12 (removal detection), D18 (Standard account), D20 (Edge blocked; Firefox/Brave out of scope), D22 (claim wording).
+- [ ] Run it 3× in full Airplane Mode on the demo laptop; fix only crashes. **Freeze at 20:00.**
+- [ ] Commit: `docs: demo script`.
+
+---
+
+## Phase 8 — Round 1 submission (17 Dec, deadline 21:00, target 18:00)
+
+### Task 8.1: README for judges
+
+**Files:** Modify `README.md`
+
+- [ ] Sections: one-paragraph pitch; a 60-second "What judges should look at" with screenshots; architecture diagram (Mermaid); **Setup** (Node, Ollama + `ollama pull`, `OLLAMA_KEEP_ALIVE=-1`, `npm i`, `node scripts/fetch-vendor.mjs`, `npm run dev`, load unpacked, optional `setup-demo.ps1` + `lock.ps1` as admin); demo PIN; how each judging criterion is met (map from findings/02, including the **Scalability** answer: per-family zero server cost, multi-child profiles, the school-fleet version through the same policies); known limits (local build can be removed but is detected; Chrome + Edge only; Windows only; Standard child account); **Credits** (NSFWJS, TensorFlow.js, tesseract.js, exifr, Ollama, Qwen2.5 / Llama 3.2 and their licences, Fastify, Next.js, Tailwind, zod, Plus Jakarta Sans (OFL), sandbox image licences); MIT licence.
+- [ ] Commit: `docs: README for Round 1 judges`.
+
+### Task 8.2: Demo video (2–3 min)
+
+- [ ] Record the Task 7.4 script with OBS at 1080p. Show Airplane Mode on screen. Add captions for the key claims. Upload where the submission format says (unlisted YouTube or Drive) and link it from the README.
+
+### Task 8.3: Design consistency pass (Lane B, from 10 Dec)
+
+- [ ] Update the designs and UI so that:
+  - the Kid card says "Instagram 30m"
+  - the VLM/SLM badges become "On-Device AI" / "Meme Shield · OCR + Local LLM"
+  - the badge photo label reads "Name & ID number on badge"
+  - every "0 Bytes Uploaded" chip uses the D22 wording or "Requests to the internet by ShieldArc: 0"
+  - the nav says "Tamper Audit" everywhere
+  - the mock-site labels use `.localhost`
+
+### Task 8.4: Submit
+
+- [ ] Follow the organisers' announced format (D28; fill this in when it's announced). Tag the release: `git tag round1 && git push --tags`. Submit by 18:00. Screenshot the confirmation into `docs/findings/`.
+
+---
+
+## Phase 9 — Stretch and finale prep (18–19 Dec)
+
+Only after Round 1 is submitted, in this order (D8, D10, product overview):
+
+1. **Trap Check Arena** mini-game + `ENABLE_ARCADE = true` path (Play Mini-Game +10 min from `blocked.html`). Write a separate plan (`docs/implementation/02-arcade.md`) before starting.
+2. **Dual-process watchdog** for the backend (D10 stretch).
+3. **Pitch deck**, including the Scalability slide and the measured numbers from `findings/03`.
+4. On the finale day (8 h): polish, rehearse, and fix judge feedback from Round 1. No new features after 13:00.
+
+---
+
+## Out of scope (say so if asked)
+
+Firefox and Brave; macOS, Android and iOS; a Windows agent UI (screen 13); Tab-audio Ear-Guard; the YouTube Study gatekeeper; a VLM; cloud sync; preventing extension removal on unmanaged Windows; Report Card / Talk Coach; the arcade beyond Trap Check Arena.
+
+## Decision traceability
+
+| Decision | Where it's implemented |
+|---|---|
+| D1, D6, D17 (NSFWJS first) | 4.1 |
+| D2 (Node TS, shared types) | 1.1, 1.6 |
+| D3, D9 (Senior preset) | 1.1 presets, 4.3 strict, 5.2 |
+| D4, D8 (Instagram 30m, Ask Permission, arcade flag) | 1.1, 2.3, 2.4, 5.3, Phase 9 |
+| D7 (Screens 1–8; PIN as a keypad; sites as a card) | 4.0 (1), 5.3/6.2 (2), 4.1/6.4/6.5 (3), 2.3/2.4 (4), 6.3 (5), 4.2 (6), 5.4 (7), 2.6 (8), 5.2 |
+| D10, D12, D13, D19 (scripts, heartbeat, tamper, admin split) | 1.5, 2.1, 3.1, 3.2 |
+| D14 (Family DNS opt-in) | 3.1 |
+| D15, D16 (anti-doxxing, honest labels, assets) | 6.6, 4.0, 8.3 |
+| D18, D20 (Standard account, Edge block) | 3.1, 7.4 |
+| D21 (fail-closed) | 2.2, 7.1 |
+| D22 (claim wording, egress counter) | 1.5, 2.6, Global Constraints |
+| D23 (no DevTools policy, offline assets, offscreen recreation) | 2.1, 3.1, 7.2 |
+| D24, D29 (Ollama warm, OpenAI-style endpoint) | 6.1, 1.5 resetDemo |
+| D25–D28 (timeline, repo, submission prep) | Timeline, Phase 8 |
+| D11 (benchmark gate) | Phase 0 |
+
+## Open items for review
+
+1. **The preset values** for Teen and Focus (the table above) are a proposal.
+2. **`*.localhost` instead of `*.local`** for sandbox hosts (no hosts-file edit needed). The designs need the label change.
+3. **The lane split** between Lokesh and Dishant.
+4. **The blur thresholds** in 4.1 are starting values, tuned in Phase 0/4.
+5. **The admin key file** that protects graceful-pause from a Standard child account. This is new; it isn't in a decision yet.
+6. **Known limitation:** a child on the same laptop could send fake heartbeats to `127.0.0.1:4000` to hide removal. Accepted for the hackathon; production would sign heartbeats with a key held by the extension.
