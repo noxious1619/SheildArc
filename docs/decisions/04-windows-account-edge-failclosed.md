@@ -45,5 +45,5 @@
 ## D24 — Ollama stays warm on stage
 
 - Ollama unloads a model after **5 minutes idle by default** (`keep_alive`). The first Rule Bar / Supervisor call after a pause would then be a slow cold start in front of judges.
-- The backend sends `keep_alive: -1` and makes a warm-up call on startup and on **Reset Demo**.
-- Rule Bar calls use Ollama's `format` field with the JSON schema of the policy patch, so the output shape is enforced, not just requested.
+- ~~The backend sends `keep_alive: -1`~~ Ollama runs with `OLLAMA_KEEP_ALIVE=-1` (D29). The backend makes a warm-up call on startup and on **Reset Demo**.
+- Rule Bar calls enforce the JSON schema of the policy patch ~~via Ollama's `format` field~~ via `response_format` on `/v1/chat/completions` (D29), so the output shape is enforced, not just requested.

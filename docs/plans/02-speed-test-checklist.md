@@ -32,7 +32,7 @@ If MV3 fails (CSP / WebGL error), write down the exact error. That's the trigger
 
 ## 2. Text model — qwen2.5:1.5b vs llama3.2:1b (20 min)
 
-Call `/api/chat` with `stream: false`, `keep_alive: -1`, and `format` = the policy-patch JSON schema.
+Start Ollama with `OLLAMA_KEEP_ALIVE=-1`. Call `POST http://localhost:11434/v1/chat/completions` with `response_format: {type: "json_schema", json_schema: {schema: <policy-patch schema>}}` (D29).
 
 **Rule Bar, 5 inputs:**
 1. "Block Instagram after 9 PM"
@@ -52,7 +52,7 @@ Call `/api/chat` with `stream: false`, `keep_alive: -1`, and `format` = the poli
 | Supervisor correct (of 4) | | | 4/4 |
 | RAM while loaded | | | < 1.5 GB |
 
-Also check: after 6 idle minutes **without** `keep_alive: -1`, is the next call slow? (Confirms D24.)
+Also check: restart Ollama **without** `OLLAMA_KEEP_ALIVE`, wait 6 idle minutes; is the next call slow? Then confirm that with the variable set, it stays fast. (Confirms D24/D29.)
 
 ### 2b. Ollama vs llama.cpp `llama-server` (10 min, optional)
 

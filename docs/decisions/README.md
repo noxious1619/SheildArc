@@ -10,7 +10,8 @@ One file per settled decision (or per batch decided together): `NN-short-name.md
 | [02](02-ai-stack-and-scope.md) | Two-tier local AI, Screens 1–8 committed, Ask-Permission loop + arcade flag, Senior rule, headless Windows agent, benchmark gate | Accepted (numbers pending benchmark) | 2026-12-09 |
 | [03](03-tamper-offline-and-labels.md) | Tamper detection over prevention, heartbeat rules, opt-in DNS, honest labels, offline OCR, NSFWJS first | Accepted (policies pending speed test) | 2026-12-09 |
 | [04](04-windows-account-edge-failclosed.md) | Standard child account, backend never admin, Dev Mode = pause alerts only, Edge blocked, fail-closed extension, claim wording, Ollama kept warm | Accepted | 2026-12-10 |
-| [05](05-hackathon-timeline-and-repo.md) | AI Vibeathon 1.0: Round 1 online 17 Dec, Round 2 offline Delhi 19 Dec; pre-event code allowed; repo stays public as SheildArc | Accepted (judging criteria unread) | 2026-12-10 |
+| [05](05-hackathon-timeline-and-repo.md) | AI Vibeathon 1.0: Round 1 online 17 Dec, Round 2 offline Delhi 19 Dec; pre-event code allowed; repo stays public as SheildArc | Accepted | 2026-12-10 |
+| [06](06-submission-prep-and-llm-endpoint.md) | Prepare repo + README (with credits) + demo video for Round 1; keep Ollama via the OpenAI-style endpoint, llama-server only if ≥ 30 % faster | Accepted | 2026-12-10 |
 
 The planning doc also proposes the things below. They become decisions once both of us confirm them:
 - A localhost backend + SQLite + WebSocket, fully offline-capable
@@ -20,12 +21,9 @@ The planning doc also proposes the things below. They become decisions once both
 
 ## Open questions
 
-Settled: Q1–Q4 in [01](01-kickoff-decisions.md); Q1b, Q5, Q8, Q9 in [02](02-ai-stack-and-scope.md); Q10–Q13 in [03](03-tamper-offline-and-labels.md); Q14–Q18 in [04](04-windows-account-edge-failclosed.md); Q6, Q7 in [05](05-hackathon-timeline-and-repo.md).
+None open. Settled: Q1–Q4 in [01](01-kickoff-decisions.md); Q1b, Q5, Q8, Q9 in [02](02-ai-stack-and-scope.md); Q10–Q13 in [03](03-tamper-offline-and-labels.md); Q14–Q18 in [04](04-windows-account-edge-failclosed.md); Q6, Q7 in [05](05-hackathon-timeline-and-repo.md); Q19, Q20 in [06](06-submission-prep-and-llm-endpoint.md).
 
-| # | Question | Options / notes |
-|---|---|---|
-| Q19 | Round 1 submission format (video? repo link? deck?) | Judging criteria are now known ([findings/02](../findings/02-hackathon-rules.md)). The organisers will announce the submission format "separately". Until then, prepare a repo link, README and a 2–3 min demo video. |
-| Q20 | Ollama vs llama.cpp `llama-server` | Proposed: keep Ollama, call it through the OpenAI-style `/v1/chat/completions` so switching is a URL change. Switch only if speed test 2b shows ≥ 30 % faster. |
+Waiting on others, not on us: the organisers' Round 1 submission format, and the speed-test numbers.
 
 ## Template
 
