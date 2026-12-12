@@ -44,10 +44,24 @@ The remaining miss is caught in code: accept a domain only if it's in the known-
 
 **Cold start:** first call after a load took 7.5 s (7b) to 55 s (1.5b, the very first CUDA initialisation). That confirms D24: warm-up on startup and on Reset Demo is required.
 
+## Dishant's laptop — section 2 (GPU, warm)
+
+i5-12450HX, 16 GB, RTX 3050 6 GB Laptop, Node 24.5, Ollama 0.40.22. Same `llm-bench.mjs`, measured after one warm-up call. About 2 GB of VRAM was already in use by the desktop and Chrome before the model loaded.
+
+| Model | Rule Bar (warm) | Correct (of 7) | Supervisor (warm) | Supervisor correct (of 4) | Placement | Cold first call |
+|---|---|---|---|---|---|---|
+| **qwen2.5:7b** | **1.0–1.9 s** | **6** (same `gaming.com` miss) | 1.1–1.5 s | **4** (grooming, 0.7) | **16 % CPU / 84 % GPU**, VRAM 5.7 of 6.1 GB | 9.0 s |
+| qwen2.5:3b | 0.42–0.99 s | 4 (wrong `days` twice, invented `gamingvideos.com` / `PhysicsVideos.com`) | 0.42–0.72 s | **4** (manipulation, 0.7) | 100 % GPU, VRAM 3.8 GB | 5.0 s |
+
+**Result:** 7b stays under the 3 s target on the 6 GB card, so D46 is confirmed: qwen2.5:7b on both laptops. It doesn't fully fit in VRAM (16 % runs on the CPU), so it is about 3–4× slower than on the RTX 5070 Ti, and still well inside the target.
+
+**Watch:** VRAM is nearly full. NSFWJS on WebGL in Chrome also uses GPU memory, which can push more of the model onto the CPU. Re-check the Rule Bar latency on this laptop during the Task 7.3 performance pass with the extension, dashboard and backend all running; if it goes over 3 s, the backup laptop switches to `LLM_MODEL=qwen2.5:3b`.
+
 ## Ollama on this laptop
 After a restart launched from Claude's session, the tray app's server timed out and wrote no log; `ollama serve` started directly worked fine. Lokesh: start Ollama from the Start menu, then check `curl http://127.0.0.1:11434/api/version`.
 
 ## Still to measure
-- Dishant's laptop: `node llm-bench.mjs qwen2.5:7b` and `qwen2.5:3b`. **The model choice depends on whether 7b stays under 3 s there** (6 GB VRAM: the 4.8 GB model may not fully fit next to Chrome).
+- ~~Dishant's laptop: `llm-bench.mjs` with 7b and 3b~~ Done (see above): 7b at 1.0–1.9 s.
+- Dishant's laptop: section 1 (blur) and section 4 (peak RAM with everything running).
 - MV3 offscreen NSFWJS and tesseract inside the extension: done as part of Tasks 2.1 / 4.1 / 6.5.
 - OCR offline on the meme and the badge photo (section 3), peak RAM on 16 GB (section 4), Windows policies as admin (section 5).

@@ -10,7 +10,7 @@
 
 **Architecture:** One Node.js/TypeScript backend on `127.0.0.1:4000` owns SQLite, the WebSocket hub, the tamper monitor and every Ollama call. A Chrome MV3 extension does the enforcement: blocking rules, the pre-paint blur in an Offscreen Document, and content scripts. A Next.js dashboard on `localhost:3000` is the parent's Control Room. Two PowerShell scripts apply and remove the Windows Chrome/Edge policies. The Red-Team sandbox pages are served by the backend at `*.localhost:4000`.
 
-**Tech stack (versions checked 2026-12-10, D35):** Node **24 LTS** on both laptops + TypeScript · Fastify 5 + `@fastify/websocket` 11 + `@fastify/static` 11 + `@fastify/cors` 11 · `node:sqlite` (verified on Node 24.18; `better-sqlite3` only if it fails on Dishant's laptop) · zod **4** (built-in `z.toJSONSchema`) · Vitest · Chrome MV3 + esbuild · NSFWJS 4 (models bundled in the package) + TensorFlow.js 4 · tesseract.js **7** + `@tesseract.js-data/eng` · exifr 7 · Next.js 16 (App Router) + Tailwind 4 · Ollama via `/v1/chat/completions` with `qwen2.5:7b` (fallback `qwen2.5:3b`; D46, pending Dishant's laptop) · Windows PowerShell 5.1, scripts run with `powershell -ExecutionPolicy Bypass -File`.
+**Tech stack (versions checked 2026-12-10, D35):** Node **24 LTS** on both laptops + TypeScript · Fastify 5 + `@fastify/websocket` 11 + `@fastify/static` 11 + `@fastify/cors` 11 · `node:sqlite` (verified on Node 24.18; `better-sqlite3` only if it fails on Dishant's laptop) · zod **4** (built-in `z.toJSONSchema`) · Vitest · Chrome MV3 + esbuild · NSFWJS 4 (models bundled in the package) + TensorFlow.js 4 · tesseract.js **7** + `@tesseract.js-data/eng` · exifr 7 · Next.js 16 (App Router) + Tailwind 4 · Ollama via `/v1/chat/completions` with `qwen2.5:7b` (fallback `qwen2.5:3b`; D46, confirmed on both laptops) · Windows PowerShell 5.1, scripts run with `powershell -ExecutionPolicy Bypass -File`.
 
 **Spec:** this plan argues from the docs below, not from memory. Read them before starting a phase:
 - [plans/01-product-overview.md](../plans/01-product-overview.md): screens, features, design status
@@ -275,7 +275,7 @@ export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefu
 
 ## Phase 0 — Speed test (gate, 12 Dec, ~1.5 h, both laptops in parallel)
 
-**Status 12 Dec:** Lokesh's laptop done for the LLM and plain-page blur ([findings/03](../findings/03-speed-test-results.md), [decision 09](../decisions/09-speed-test-and-rule-bar-design.md)). **Dishant:** run `docs/plans/speedtest/llm-bench.mjs` with `qwen2.5:7b` and `qwen2.5:3b` on your laptop and add your column; that settles D46. Sections 3–5 still open (see findings/03).
+**Status 12 Dec:** Lokesh's laptop done for the LLM and plain-page blur ([findings/03](../findings/03-speed-test-results.md), [decision 09](../decisions/09-speed-test-and-rule-bar-design.md)). Dishant's laptop done for the LLM: 7b at 1.0–1.9 s, so D46 is confirmed (qwen2.5:7b on both). Sections 3–5 still open (see findings/03).
 
 **Goal:** confirm the numbers every later phase depends on, on **both** laptops (D34): Lokesh's (Core Ultra 9 275HX, 64 GB, RTX 5070 Ti 12 GB) is the **primary demo laptop**; Dishant's (i5-12450HX, 16 GB, RTX 3050 6 GB) is the **backup demo laptop** and the "typical family laptop" reference.
 
