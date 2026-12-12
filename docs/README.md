@@ -24,6 +24,8 @@ Everything about the project that isn't code goes here.
 - [decisions/07-plan-review-and-hardware.md](decisions/07-plan-review-and-hardware.md) — plan review: lanes, PIN for graceful-pause, testing discipline, laptop roles, verified versions
 - [decisions/08-safety-arcade-games.md](decisions/08-safety-arcade-games.md) — Safety Arcade: 3 games, Easy Mode only (Dishant)
 - [plans/03-safety-arcade-spec.md](plans/03-safety-arcade-spec.md) — arcade product and design spec
+- [decisions/09-speed-test-and-rule-bar-design.md](decisions/09-speed-test-and-rule-bar-design.md) — speed test outcomes, Rule Bar action design, model choice
+- [findings/03-speed-test-results.md](findings/03-speed-test-results.md) — measured numbers (Lokesh's laptop; Dishant's pending)
 - [implementation/01-implementation-plan.md](implementation/01-implementation-plan.md) — full build plan: team workflow, file ownership, Phase 0 → Phase 9
 - [implementation/02-arcade-implementation-plan.md](implementation/02-arcade-implementation-plan.md) — arcade build plan (Phase 9)
 

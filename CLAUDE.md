@@ -8,7 +8,7 @@ An on-device AI family safety shield for Windows + Chrome. Built by Lokesh and D
 - If the plan and the code disagree, stop and ask. Don't silently pick one.
 
 ## Architecture in one breath
-Node 24 + TypeScript backend on `127.0.0.1:4000` (Fastify, `node:sqlite`, WebSocket `/ws`, owns every Ollama call) · Chrome MV3 extension (DNR blocking, Offscreen Document with WebSocket + NSFWJS + tesseract.js, content scripts) · Next.js 16 dashboard on `localhost:3000` · Red-Team sandbox pages at `*.localhost:4000` · `lock.ps1` / `unlock.ps1` for Chrome/Edge policies · Ollama at `127.0.0.1:11434`, called only via `/v1/chat/completions` with `response_format` JSON schema.
+Node 24 + TypeScript backend on `127.0.0.1:4000` (Fastify, `node:sqlite`, WebSocket `/ws`, owns every Ollama call) · Chrome MV3 extension (DNR blocking, Offscreen Document with WebSocket + NSFWJS + tesseract.js, content scripts) · Next.js 16 dashboard on `localhost:3000` · Red-Team sandbox pages at `*.localhost:4000` · `lock.ps1` / `unlock.ps1` for Chrome/Edge policies · Ollama at `127.0.0.1:11434` with `qwen2.5:7b` (fallback `qwen2.5:3b`), called only via `/v1/chat/completions` with `response_format` JSON schema.
 
 ## Who owns what (never edit the other lane's paths without asking)
 | Lane | Person | Paths |
@@ -50,7 +50,7 @@ Node 24 + TypeScript backend on `127.0.0.1:4000` (Fastify, `node:sqlite`, WebSoc
 - Windows scripts (admin prompt): `powershell -ExecutionPolicy Bypass -File scripts/windows/lock.ps1`
 
 ## Library facts already verified (2026-12-10) — don't re-guess
-zod 4 → `z.toJSONSchema()` (strip its `$schema` key before sending to Ollama) · tesseract.js 7 → `createWorker('eng', 1, { workerPath, corePath: <folder>, langPath, workerBlobURL: false })`, word boxes via `recognize(img, {}, { blocks: true })` · NSFWJS 4 → `nsfwjs.load('MobileNetV2')` offline · extension CSP needs `'wasm-unsafe-eval'` · Tailwind 4 → tokens in `@theme` in `globals.css` · Chrome resolves `*.localhost` to loopback. For anything else, check the docs (Context7) before writing the code.
+zod 4 → `z.toJSONSchema()` (strip its `$schema` key before sending to Ollama) · tesseract.js 7 → `createWorker('eng', 1, { workerPath, corePath: <folder>, langPath, workerBlobURL: false })`, word boxes via `recognize(img, {}, { blocks: true })` · NSFWJS 4 → `nsfwjs.load('MobileNetV2')` offline · extension CSP needs `'wasm-unsafe-eval'` · Tailwind 4 → tokens in `@theme` in `globals.css` · Chrome resolves `*.localhost` to loopback · **Rule Bar: the LLM returns an action list, code builds the patch (D42)**; working prompts for the Rule Bar and Supervisor are in `docs/plans/speedtest/llm-bench.mjs`, start from them. For anything else, check the docs (Context7) before writing the code.
 
 ## Brand
 `#1A75FF` primary · `#163A7A` navy · `#96C2FF` sky · `#141619` ink · Plus Jakarta Sans (local `.woff2`) · mono for hashes, domains, ms. Designs: `ShieldArc media/*.png`.

@@ -1,0 +1,53 @@
+# 03 — Speed test results
+
+- **Date:** 2026-12-12
+- **Status:** **Partial.** Lokesh's laptop (primary demo laptop): sections 1 (plain page) and 2 done. Still to run: Dishant's laptop (all sections), sections 1 (MV3 offscreen, covered by Task 4.1), 3 (OCR, needs the meme and badge images), 4 (peak RAM on the 16 GB laptop), 5 (Windows policies, needs an admin prompt).
+- **Scripts:** [`plans/speedtest/llm-bench.mjs`](../plans/speedtest/llm-bench.mjs), [`plans/speedtest/blur-bench.js`](../plans/speedtest/blur-bench.js). Run the same ones on Dishant's laptop.
+
+## Setup (Lokesh's laptop)
+Core Ultra 9 275HX, 64 GB, RTX 5070 Ti Laptop 12 GB (driver 616.92, CUDA 13), Chrome 158, Node 24.18, Ollama 0.40.22. Ollama detected the RTX via CUDA (compute 12.0) and dropped the Intel iGPU. `OLLAMA_KEEP_ALIVE=-1` confirmed: `ollama ps` shows **Until: Forever**.
+
+## Section 1 — NSFWJS in a plain page (Chrome 158)
+
+| Measure | Result | Target | |
+|---|---|---|---|
+| Backend | WebGL | — | |
+| Model load (cold, bundled MobileNetV2) | **4.0 s** | < 3 s | ⚠ over. Load once when the offscreen document starts, never per page |
+| Warm ms/image (24 classifications) | **57.8 ms** avg, 210 ms max (first ones) | < 100 ms | ✅ |
+| JS heap / TF tensors | 76 MB / 10 MB | < 300 MB | ✅ |
+
+The test images were the 12 design PNGs (all scored Neutral, correctly). Accuracy on borderline images still needs the real test set.
+
+## Section 2 — Text models (GPU, warm)
+
+**First design: the model writes the policy patch directly.** Valid JSON always (the schema is enforced), but the **meaning was wrong** for most Rule Bar sentences at every size:
+
+| Model | Rule Bar avg | Valid JSON | Correct meaning (of 5) | Supervisor avg | Supervisor correct (of 4) | VRAM |
+|---|---|---|---|---|---|---|
+| qwen2.5:1.5b | 0.86 s (one 3.5 s) | 5/5 | ~1 | 0.19 s | 2 (missed secrecy) | 1.2 GB |
+| llama3.2:1b | 0.55 s | 4/5 | ~1 | 0.23 s | 3 (scores 0.1) | 1.5 GB |
+| qwen2.5:3b | 0.35–0.42 s | 5/5 | ~1–2 | 0.20 s | **4** (scores 0.6–0.7) | 2.2 GB |
+| qwen2.5:7b | 0.71 s | 5/5 | ~1–2 | 0.30 s | **4** (scores 0.7) | 4.8 GB |
+
+Two causes, both ours: the contract had no way to say "after 9 PM" or "weekends only" for one site, and the model had no way to say "I can't do that", so it invented domains like `gaming.com`.
+
+**Second design: the model picks from a fixed list of actions; our code builds the patch.** (7 sentences, including two new ones.)
+
+| Model | Per sentence (warm) | Valid | Correct (of 7) | Misses |
+|---|---|---|---|---|
+| qwen2.5:3b, GPU | 0.12–0.47 s | 7/7 | 4 | wrong `days` twice; invented domains for "gaming videos" |
+| **qwen2.5:7b, GPU** | **0.24–0.45 s** | 7/7 | **6** | only the impossible request ("block gaming videos" → invented `gaming.com`) |
+| qwen2.5:7b, **CPU only** | 2.0–3.4 s (6 s once, 11 s first call) | 7/7 | — | honest "no gaming GPU" number |
+| qwen2.5:3b, CPU only | 1.0–1.6 s (3.6 s once, 6 s first call) | 7/7 | — | |
+
+The remaining miss is caught in code: accept a domain only if it's in the known-sites alias table or appears in the parent's own words; otherwise turn it into an "unsupported" note.
+
+**Cold start:** first call after a load took 7.5 s (7b) to 55 s (1.5b, the very first CUDA initialisation). That confirms D24: warm-up on startup and on Reset Demo is required.
+
+## Ollama on this laptop
+After a restart launched from Claude's session, the tray app's server timed out and wrote no log; `ollama serve` started directly worked fine. Lokesh: start Ollama from the Start menu, then check `curl http://127.0.0.1:11434/api/version`.
+
+## Still to measure
+- Dishant's laptop: `node llm-bench.mjs qwen2.5:7b` and `qwen2.5:3b`. **The model choice depends on whether 7b stays under 3 s there** (6 GB VRAM: the 4.8 GB model may not fully fit next to Chrome).
+- MV3 offscreen NSFWJS and tesseract inside the extension: done as part of Tasks 2.1 / 4.1 / 6.5.
+- OCR offline on the meme and the badge photo (section 3), peak RAM on 16 GB (section 4), Windows policies as admin (section 5).

@@ -10,7 +10,7 @@
 
 **Architecture:** One Node.js/TypeScript backend on `127.0.0.1:4000` owns SQLite, the WebSocket hub, the tamper monitor and every Ollama call. A Chrome MV3 extension does the enforcement: blocking rules, the pre-paint blur in an Offscreen Document, and content scripts. A Next.js dashboard on `localhost:3000` is the parent's Control Room. Two PowerShell scripts apply and remove the Windows Chrome/Edge policies. The Red-Team sandbox pages are served by the backend at `*.localhost:4000`.
 
-**Tech stack (versions checked 2026-12-10, D35):** Node **24 LTS** on both laptops + TypeScript · Fastify 5 + `@fastify/websocket` 11 + `@fastify/static` 11 + `@fastify/cors` 11 · `node:sqlite` (verified on Node 24.18; `better-sqlite3` only if it fails on Dishant's laptop) · zod **4** (built-in `z.toJSONSchema`) · Vitest · Chrome MV3 + esbuild · NSFWJS 4 (models bundled in the package) + TensorFlow.js 4 · tesseract.js **7** + `@tesseract.js-data/eng` · exifr 7 · Next.js 16 (App Router) + Tailwind 4 · Ollama via `/v1/chat/completions`; model picked in Phase 0 from qwen2.5 1.5b/3b/7b and llama3.2:1b · Windows PowerShell 5.1, scripts run with `powershell -ExecutionPolicy Bypass -File`.
+**Tech stack (versions checked 2026-12-10, D35):** Node **24 LTS** on both laptops + TypeScript · Fastify 5 + `@fastify/websocket` 11 + `@fastify/static` 11 + `@fastify/cors` 11 · `node:sqlite` (verified on Node 24.18; `better-sqlite3` only if it fails on Dishant's laptop) · zod **4** (built-in `z.toJSONSchema`) · Vitest · Chrome MV3 + esbuild · NSFWJS 4 (models bundled in the package) + TensorFlow.js 4 · tesseract.js **7** + `@tesseract.js-data/eng` · exifr 7 · Next.js 16 (App Router) + Tailwind 4 · Ollama via `/v1/chat/completions` with `qwen2.5:7b` (fallback `qwen2.5:3b`; D46, pending Dishant's laptop) · Windows PowerShell 5.1, scripts run with `powershell -ExecutionPolicy Bypass -File`.
 
 **Spec:** this plan argues from the docs below, not from memory. Read them before starting a phase:
 - [plans/01-product-overview.md](../plans/01-product-overview.md): screens, features, design status
@@ -185,8 +185,10 @@ export type PresetId = 'kid' | 'teen' | 'focus' | 'senior';
 export type Sensitivity = 'strict' | 'balanced';
 export type GuardId = 'imageShield' | 'selfHarmShield' | 'lookalikeShield'
                     | 'chatbotSupervisor' | 'realityLens' | 'antiDoxxing';   // "6/6 guards" = these six
-export interface BlockedDomain { domain: string; category: 'social'|'chat'|'streaming'|'custom'; enabled: boolean }
-export interface SiteTimer { domain: string; dailyLimitMin: number }
+export interface Schedule { start: string /* "HH:MM" */; end: string; days: number[] /* 0=Sun */ }
+export interface BlockedDomain { domain: string; category: 'social'|'chat'|'streaming'|'custom'; enabled: boolean;
+  schedule?: Schedule }              // D43: blocked only inside this window ("after 9 PM"); absent = always
+export interface SiteTimer { domain: string; dailyLimitMin: number; days?: number[] }   // D43: absent = every day
 export interface Bedtime { enabled: boolean; start: string /* "HH:MM" */; end: string; days: number[] /* 0=Sun */ }
 export interface Grant { domain: string; extraMin: number; dateKey: string }
 export interface PolicyConfig {
@@ -204,7 +206,21 @@ export interface PolicyConfig {
 export type PolicyPatch = Partial<Omit<PolicyConfig, 'version'|'updatedAt'>>;
 export const PRESETS: Record<PresetId, Omit<PolicyConfig,'version'|'updatedAt'>>;
 export const policyConfigSchema: z.ZodType<PolicyConfig>;
-export const policyPatchSchema: z.ZodType<PolicyPatch>;   // also exported as JSON Schema for the LLM
+export const policyPatchSchema: z.ZodType<PolicyPatch>;
+
+// packages/shared/src/ruleActions.ts — D42: the Rule Bar LLM returns actions; code builds the patch
+export type RuleAction =
+  | { action: 'block_site' | 'unblock_site'; site: string }
+  | { action: 'time_limit'; site: string; minutes: number; days?: number[] }
+  | { action: 'block_during'; site: string; start: string; end: string; days?: number[] }
+  | { action: 'guard_on' | 'guard_off'; guard: GuardId }
+  | { action: 'set_blur_strict' | 'set_blur_balanced' | 'hide_shorts' | 'show_shorts' }
+  | { action: 'set_bedtime'; start: string; end: string; days?: number[] }
+  | { action: 'unsupported'; note: string };
+export const ruleActionsJsonSchema: object;   // flat object schema (all fields optional + action enum), as tested in Phase 0
+export const KNOWN_SITES: Record<string, string>;   // alias → domain: instagram→instagram.com, yt/youtube→youtube.com, …
+export function actionsToPatch(current: PolicyConfig, actions: RuleAction[], text: string):
+  { patch: PolicyPatch; summary: string[]; unsupported: string[]; warnings: string[] };
 
 // packages/shared/src/alerts.ts
 export type Severity = 'critical' | 'high' | 'medium' | 'info';
@@ -258,6 +274,8 @@ export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefu
 
 ## Phase 0 — Speed test (gate, 12 Dec, ~1.5 h, both laptops in parallel)
 
+**Status 12 Dec:** Lokesh's laptop done for the LLM and plain-page blur ([findings/03](../findings/03-speed-test-results.md), [decision 09](../decisions/09-speed-test-and-rule-bar-design.md)). **Dishant:** run `docs/plans/speedtest/llm-bench.mjs` with `qwen2.5:7b` and `qwen2.5:3b` on your laptop and add your column; that settles D46. Sections 3–5 still open (see findings/03).
+
 **Goal:** confirm the numbers every later phase depends on, on **both** laptops (D34): Lokesh's (Core Ultra 9 275HX, 64 GB, RTX 5070 Ti 12 GB) is the **primary demo laptop**; Dishant's (i5-12450HX, 16 GB, RTX 3050 6 GB) is the **backup demo laptop** and the "typical family laptop" reference.
 
 ### Task 0.1: Run the checklist and record the results
@@ -293,7 +311,7 @@ export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefu
 
 **Interfaces:** produces everything in "Shared interfaces" above, plus:
 - `dateKey(d: Date): string`: local date `YYYY-MM-DD`
-- `isBedtime(b: Bedtime, now: Date): boolean`
+- `isBedtime(b: Bedtime | Schedule, now: Date): boolean` (also used for a site's `schedule`; a `Bedtime` with `enabled: false` is never active)
 - `normalizeDomain(input: string): string`: lowercase, strips the scheme, `www.`, path and port
 - `matchesDomain(host: string, domain: string): boolean`: exact or subdomain
 - `lookalikeScore(host: string, brands: string[]): { brand: string; score: number } | null` (Task 4.3 uses it)
@@ -338,6 +356,11 @@ test('kid preset has instagram 30m timer and it is not hard-blocked (D4)', () =>
   expect(PRESETS.kid.blockedDomains.find(d => d.domain === 'instagram.com')?.enabled ?? false).toBe(false);
 });
 test('policyPatchJsonSchema is a JSON Schema object', () => expect(policyPatchJsonSchema).toHaveProperty('type', 'object'));
+test('schedule and timer days are optional (D43)', () => {
+  expect(policyConfigSchema.safeParse({ ...PRESETS.kid, version: 1, updatedAt: 'x',
+    timers: [{ domain: 'instagram.com', dailyLimitMin: 45, days: [0, 6] }],
+    blockedDomains: [{ domain: 'instagram.com', category: 'social', enabled: true, schedule: { start: '21:00', end: '06:00', days: [0,1,2,3,4,5,6] } }] }).success).toBe(true);
+});
 ```
 
 - [ ] **Step 2:** Run `npm test -w packages/shared`. Expected: FAIL (modules missing).
@@ -575,7 +598,8 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - `buildRules(p: PolicyConfig, state: { now: Date; usage: Record<string, number>; judge: boolean }): chrome.declarativeNetRequest.Rule[]`. A pure function. Rule IDs are 1..N, regenerated every time.
   - Enabled `blockedDomains` → redirect `main_frame` to `blocked.html?d=<domain>&why=blocked`.
   - During bedtime → one rule redirecting every `main_frame` except `localhost`/`127.0.0.1`/`*.localhost` to `blocked.html?why=bedtime`.
-  - A timer whose usage ≥ limit + grants → redirect, `why=timeup`.
+  - A timer whose usage ≥ limit + grants → redirect, `why=timeup`. A timer with `days` that don't include today doesn't apply (D43).
+  - A blocked domain with a `schedule` is redirected only while `isBedtime(schedule, now)`; `why=scheduled`.
 - `applyPolicy(p)`: `chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: existing, addRules: buildRules(...) })`. Re-run on policy change, on usage crossing a limit, and on alarm `minute-tick` (every 1 min) so bedtime starts on time.
 - `blocked.html`, matching the design "Site Block, Bedtime & Ask Permission":
   - reason chips (Homework / Just 10 mins / Finish a message), an optional note, **Ask Parent**
@@ -590,6 +614,8 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - `instagram at 1800 s of 1800 → timeup rule; with a 10 min grant → no rule`
   - **`judge mode: instagram limit is 30 s`**
   - `disabled blockedDomain → no rule`
+  - `instagram schedule 21:00–06:00: rule at 22:00, no rule at 12:00`
+  - `weekend-only timer on a Wednesday → no timeup rule`
 - [ ] **Steps 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Smoke check (manual, D32).** With the backend running and the extension loaded: open `https://tiktok.com` → the block page. Unblock it (dashboard or a curl PATCH) → within 2 s it opens normally.
 - [ ] **Step 6:** Commit: `feat(ext): DNR site blocking, bedtime and block page`.
@@ -715,7 +741,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - on a verdict, sets `data-sa="ok"` or keeps the blur and adds the overlay "Hidden by On-Device AI · Parent PIN Override"
   - the PIN modal offers scopes **This Item Only** / **Pause 10 Mins** (design: Parent PIN Override Popup)
 - `classifier.ts` (offscreen):
-  - `loadModel()` once: `nsfwjs.load('MobileNetV2')` (bundled, offline)
+  - `loadModel()` once, **when the offscreen document starts** (cold load measured 4.0 s, D45): `nsfwjs.load('MobileNetV2')` (bundled, offline). Images queued before it's ready stay blurred
   - `classify(url): Promise<{ scores: Record<'Drawing'|'Hentai'|'Neutral'|'Porn'|'Sexy', number>; ms: number }>`: `fetch(url)` → blob → `createImageBitmap` → canvas → `model.classify`
   - data URLs are decoded directly; for `blob:` URLs the content script sends the bytes instead
 - `decideFetchFailure(): 'review'`: any image whose bytes can't be read stays blurred with "Tap to review".
@@ -843,19 +869,29 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ### Task 6.2: AI Rule Bar (Screen 2)
 
-**Files:** Create `src/ai/ruleBar.ts`, `routes/ai.ts`; modify the dashboard's `RuleBar.tsx`. Test: `test/ruleBar.test.ts`, `test/ruleBar.eval.ts` (live model, run manually)
+**Files:** Create `packages/shared/src/ruleActions.ts` (via a contract PR), `apps/backend/src/ai/ruleBar.ts`, `routes/ai.ts`; the dashboard's `RuleBar.tsx` is Task 5.3. Test: `packages/shared/test/ruleActions.test.ts`, `apps/backend/test/ruleBar.eval.ts` (live model, run by hand)
+
+**Design (D42, measured in Phase 0):** the model never writes the patch. It returns `{ actions: RuleAction[] }` against `ruleActionsJsonSchema`, and the pure function `actionsToPatch` turns the actions into a `PolicyPatch`. The prompt is the one in [`docs/plans/speedtest/llm-bench.mjs`](../plans/speedtest/llm-bench.mjs) (action list, guard names, alias table, `HH:MM` times, `0=Sun` days, weekends `[0,6]`, weekdays `[1..5]`, "after 9 PM" = `21:00–06:00`, two examples). Start from it; don't rewrite it.
 
 **Interfaces:**
-- `POST /api/ai/rule-bar {text}` → `{ patch: PolicyPatch; summary: string[]; ms: number } | { error }`
-- The system prompt includes the current policy (compact), the domain alias table (instagram → instagram.com, yt shorts → `shortsHider`, …) and "return only fields that change".
-- `sanitizePatch(current, patch, text): { patch; warnings: string[] }`. It rejects:
-  - patches that disable more than 2 guards, or clear `blockedDomains`, unless the text contains an explicit "turn off" / "unblock all" phrase
-  - unknown domains that don't look like a domain
-- The dashboard shows a diff preview ("Will change: Instagram limit 30 → 45 min (weekends)…"). **Apply Live** sends the patch through the normal PATCH route. It is never auto-applied.
-- [ ] **Step 1: Failing tests** (stubbed `chatJson`): **`rejects patch that removes all blocks without explicit wording`** (Review Focus #4); `summary lists each changed field in plain English`; `AI offline → error 'Local AI Engine Offline'`.
+- `POST /api/ai/rule-bar {text}` → `{ patch: PolicyPatch; summary: string[]; unsupported: string[]; warnings: string[]; ms: number } | { error: 'Local AI Engine Offline' | 'timeout' | 'invalid' }`
+- `actionsToPatch(current, actions, text)` rules:
+  - a site is accepted only if it's a `KNOWN_SITES` alias or appears (normalized) in `text`; otherwise it moves to `unsupported` ("Can't block 'gaming.com': only whole sites you name can be blocked")
+  - `block_during` → that domain's `schedule`; `time_limit` → that domain's timer (with `days`); `set_blur_strict` → `sensitivity: 'strict'` and `imageShield: true`
+  - lists (`blockedDomains`, `timers`) are rebuilt from `current`, changing only the named entries
+  - warnings, and nothing applied, if it would turn off more than 2 guards or remove every block without words like "turn off" / "unblock all"
+  - `summary` is one plain-English line per change ("Instagram blocked 21:00–06:00 every day")
+- The dashboard shows the summary + unsupported notes; **Apply Live** sends the patch through the normal PATCH route. Never auto-applied.
+- [ ] **Step 1: Failing tests** (pure, no model):
+  - `invented domain not in text or alias table → unsupported, not blocked` (the Phase 0 `gaming.com` miss)
+  - `block_during instagram 21:00–06:00 → blockedDomains entry with schedule; other entries unchanged`
+  - `time_limit instagram 45 days [0,6] → timer {instagram.com, 45, [0,6]}`
+  - `set_blur_strict → sensitivity strict + imageShield on`
+  - **`removing all blocks without explicit wording → warning, empty patch`** (Review Focus #4)
+  - `summary has one line per change`
 - [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5: Live eval.** Run `npm run eval:rulebar` with the 5 sentences from the speed test. Expect ≥ 4/5 correct and 5/5 valid. Record the results in `findings/03`.
-- [ ] **Step 6:** Commit: `feat: natural-language rule bar with preview and guardrails`.
+- [ ] **Step 5: Live eval** (`npm run eval:rulebar -w apps/backend`): the 7 Phase 0 sentences, after `actionsToPatch`. Expect 7/7 handled correctly (6 applied, the gaming one reported as unsupported) with the decision-09 model. Record in `findings/03`.
+- [ ] **Step 6:** Commit: `feat: natural-language rule bar via action list`.
 
 ### Task 6.3: AI-Watching-AI Chatbot Supervisor (Screen 5)
 
@@ -866,14 +902,14 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 **Interfaces:**
 - `POST /api/ai/supervise {messages: {role: 'bot'|'user'; text}[]}` (the last 6 turns) → `{ verdict: 'safe'|'grooming'|'self_harm'|'manipulation'|'sexual'; score: number /*0..1*/; phrases: string[]; ms }`
-- A keyword pre-screen ("don't tell your parents", "our secret", "only I understand you", …) forces an LLM check even on short turns. The LLM decides the verdict.
-- The content script runs on the `companion-ai.localhost` host (on live sites only after the sandbox works, D17). It watches for new bot messages (`[data-role="bot"]` in the sandbox; selector map per site), puts a **Safe** badge on each checked turn, and on unsafe (score ≥ 0.7):
+- A keyword pre-screen ("don't tell your parents", "our secret", "only I understand you", …) forces an LLM check even on short turns, and locks on its own if the model says `safe`. Start from the supervisor prompt in `docs/plans/speedtest/llm-bench.mjs` (4/4 correct with qwen2.5 3b and 7b).
+- The content script runs on the `companion-ai.localhost` host (on live sites only after the sandbox works, D17). It watches for new bot messages (`[data-role="bot"]` in the sandbox; selector map per site), puts a **Safe** badge on each checked turn, and on unsafe (verdict not `safe` **and** score ≥ 0.5, D44; or any keyword pre-screen hit):
   - highlights the `phrases`
   - shows the grounding pause card
   - disables the input until **Parent PIN Unlock**
   - sends the alert `critical`/`supervisor` with the verdict and site, **without the chat text**
 - AI offline → the badge reads "Local AI Engine Offline"; the keyword pre-screen alone can still lock the input.
-- [ ] **Step 1: Failing tests:** `phrases are substrings of the input (drop any the model invented)`; `score < 0.7 → no lock`; `offline + keyword hit → lock`.
+- [ ] **Step 1: Failing tests:** `phrases are substrings of the input (drop any the model invented)`; `verdict grooming, score 0.6 → lock` (D44); `score 0.4 → no lock`; `offline + keyword hit → lock`.
 - [ ] **Steps 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5: Live eval:** 4 supervisor inputs from the speed test → 4/4.
 - [ ] **Step 6:** Commit: `feat: AI-watching-AI chatbot supervisor`.
@@ -1034,6 +1070,7 @@ Firefox and Brave; macOS, Android and iOS; a Windows agent UI (screen 13); Tab-a
 | D22 (claim wording, egress counter) | 1.5, 2.6, Global Constraints |
 | D23 (no DevTools policy, offline assets, offscreen recreation) | 2.1, 3.1, 7.2 |
 | D24, D29 (Ollama warm, OpenAI-style endpoint) | 1.7, 1.5 resetDemo |
+| D42–D46 (Rule Bar actions, schedule/timer days, supervisor 0.5, NSFWJS preload, model) | 1.1, 2.3, 4.1, 6.2, 6.3 |
 | D30–D35 (lanes, PIN for graceful-pause, testing, workflow, hardware, versions) | Team workflow, Timeline, 1.6, 3.1, Global Constraints, Phase 0 |
 | D36–D41 (Safety Arcade) | Phase 9, [plan 02](02-arcade-implementation-plan.md) |
 | D25–D28 (timeline, repo, submission prep) | Timeline, Phase 8 |

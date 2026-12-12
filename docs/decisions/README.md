@@ -14,6 +14,7 @@ One file per settled decision (or per batch decided together): `NN-short-name.md
 | [06](06-submission-prep-and-llm-endpoint.md) | Prepare repo + README (with credits) + demo video for Round 1; keep Ollama via the OpenAI-style endpoint, llama-server only if ≥ 30 % faster | Accepted | 2026-12-10 |
 | [07](07-plan-review-and-hardware.md) | Plan review: lanes on the API boundary, PIN instead of admin key, tests only for pure logic, one agent per phase, demo laptop roles, verified library versions | Accepted | 2026-12-11 |
 | [08](08-safety-arcade-games.md) | Safety Arcade: 3-game lineup (Turbo Shield, Photo Clue Detective, Trust Trap Simulator), Easy Mode (8–12) only, offline assets, feature-flagged bonus | Accepted | 2026-12-12 |
+| [09](09-speed-test-and-rule-bar-design.md) | Speed test outcomes: Rule Bar returns actions not patches, schedule/timer days in the contract, Supervisor threshold 0.5, NSFWJS preload, qwen2.5:7b (provisional) | Accepted (D46 provisional) | 2026-12-12 |
 
 The planning doc also proposes the things below. They become decisions once both of us confirm them:
 - A localhost backend + SQLite + WebSocket, fully offline-capable
