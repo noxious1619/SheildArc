@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { alertInputSchema, alertSchema } from './alerts';
 import { arcadeProfileSchema } from './arcade';
+import { dateKeySchema, domainSchema } from './domains';
 import { policyConfigSchema } from './policy';
 
 export const permissionReasonSchema = z.enum(['homework', 'ten_mins', 'finish_message', 'arcade']);
 export const permissionRequestSchema = z.object({
-  id: z.string(), at: z.string(), domain: z.string(),
+  id: z.string(), at: z.string(), domain: domainSchema,
   reason: permissionReasonSchema, note: z.string().max(280).optional(),
   status: z.enum(['pending', 'approved', 'denied']),
 });
@@ -18,14 +19,14 @@ export const clientMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('hello'), client: z.enum(['extension', 'dashboard']), policyVersion: z.number().int() }),
   z.object({ type: z.literal('heartbeat'), at: z.string(), policyVersion: z.number().int(), dnrRuleCount: z.number().int().min(0) }),
   z.object({ type: z.literal('alert'), alert: alertInputSchema, queuedAt: z.string().optional() }),
-  z.object({ type: z.literal('usage'), domain: z.string(), dateKey: z.string(), seconds: z.number().min(0).max(86400) }),
-  z.object({ type: z.literal('askPermission'), domain: z.string(), reason: permissionReasonSchema, note: z.string().max(280).optional() }),
+  z.object({ type: z.literal('usage'), domain: domainSchema, dateKey: dateKeySchema, seconds: z.number().min(0).max(86400) }),
+  z.object({ type: z.literal('askPermission'), domain: domainSchema, reason: permissionReasonSchema, note: z.string().max(280).optional() }),
 ]);
 export const serverMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('policy'), policy: policyConfigSchema }),
   z.object({ type: z.literal('alert'), alert: alertSchema }),
   z.object({ type: z.literal('permissionRequest'), request: permissionRequestSchema }),
-  z.object({ type: z.literal('permissionDecision'), id: z.string(), approved: z.boolean(), extraMin: z.number().int(), domain: z.string() }),
+  z.object({ type: z.literal('permissionDecision'), id: z.string(), approved: z.boolean(), extraMin: z.number().int().min(0).max(240), domain: domainSchema }),
   z.object({ type: z.literal('system'), state: systemStateSchema }),
   z.object({ type: z.literal('arcade'), profile: arcadeProfileSchema }),
 ]);

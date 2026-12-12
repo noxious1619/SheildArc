@@ -1,9 +1,8 @@
 import { z } from 'zod';
-import { DOMAIN_RE, normalizeDomain } from './domains';
+import { dateKeySchema, domainSchema as domain } from './domains';
 
 const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:MM 24h');
 const day = z.number().int().min(0).max(6);
-const domain = z.string().transform(normalizeDomain).pipe(z.string().regex(DOMAIN_RE, 'not a domain'));
 
 export const presetIdSchema = z.enum(['kid', 'teen', 'focus', 'senior']);
 export const sensitivitySchema = z.enum(['strict', 'balanced']);
@@ -23,7 +22,7 @@ export const siteTimerSchema = z.object({
   days: z.array(day).optional(), // D43: absent = every day
 });
 export const bedtimeSchema = z.object({ enabled: z.boolean(), start: hhmm, end: hhmm, days: z.array(day) });
-export const grantSchema = z.object({ domain, extraMin: z.number().int().min(1).max(240), dateKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) });
+export const grantSchema = z.object({ domain, extraMin: z.number().int().min(1).max(240), dateKey: dateKeySchema });
 export const guardsSchema = z.object({
   imageShield: z.boolean(), selfHarmShield: z.boolean(), lookalikeShield: z.boolean(),
   chatbotSupervisor: z.boolean(), realityLens: z.boolean(), antiDoxxing: z.boolean(),
@@ -56,17 +55,11 @@ export type PolicyConfig = z.infer<typeof policyConfigSchema>;
 export type PolicyPatch = z.infer<typeof policyPatchSchema>;
 export type PresetPolicy = Omit<PolicyConfig, 'version' | 'updatedAt'>;
 
-/** JSON Schema of PolicyPatch, without the `$schema` key Ollama doesn't need. */
-export const policyPatchJsonSchema: Record<string, unknown> = (() => {
-  const { $schema: _drop, ...rest } = z.toJSONSchema(policyPatchSchema, { io: 'input' }) as Record<string, unknown>;
-  return rest;
-})();
-
 const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const off = { enabled: false, start: '21:00', end: '07:00', days: ALL_DAYS };
 
 // Values from the plan's preset table (D4, D9; Teen/Focus approved in decision 07).
-export const PRESETS: Record<PresetId, PresetPolicy> = {
+const PRESET_VALUES: Record<PresetId, PresetPolicy> = {
   kid: {
     preset: 'kid',
     guards: { imageShield: true, selfHarmShield: true, lookalikeShield: true, chatbotSupervisor: true, realityLens: false, antiDoxxing: true },
@@ -110,3 +103,19 @@ export const PRESETS: Record<PresetId, PresetPolicy> = {
     grants: [], enableArcade: false,
   },
 };
+
+function deepFreeze<T>(o: T): T {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) {
+    Object.freeze(o);
+    for (const v of Object.values(o)) deepFreeze(v);
+  }
+  return o;
+}
+
+/** Read-only presets. Shared arrays/objects inside them can never be mutated through a live policy. */
+export const PRESETS: { readonly [K in PresetId]: Readonly<PresetPolicy> } = deepFreeze(PRESET_VALUES);
+
+/** A mutable, independent copy of a preset: use this when applying a preset to the live policy. */
+export function clonePreset(id: PresetId): PresetPolicy {
+  return structuredClone(PRESET_VALUES[id]);
+}

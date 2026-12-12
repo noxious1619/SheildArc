@@ -16,6 +16,7 @@ export function toMinutes(hm: string): number {
  * True when `now` is inside the window. Start is inclusive, end exclusive.
  * An overnight window (start > end) belongs to the day it starts on, so a
  * Monday 21:00–07:00 rule is still active on Tuesday at 06:00.
+ * Equal start and end means the whole listed day ("block TikTok all Saturday" = 00:00–00:00, days [6]).
  */
 export function isBedtime(b: Bedtime | Schedule, now: Date): boolean {
   if ('enabled' in b && !b.enabled) return false;
@@ -23,7 +24,7 @@ export function isBedtime(b: Bedtime | Schedule, now: Date): boolean {
   const end = toMinutes(b.end);
   const nowMin = now.getHours() * 60 + now.getMinutes();
   const today = now.getDay();
-  if (start === end) return false;
+  if (start === end) return b.days.includes(today);
   if (start < end) return b.days.includes(today) && nowMin >= start && nowMin < end;
   if (nowMin >= start) return b.days.includes(today);
   if (nowMin < end) return b.days.includes((today + 6) % 7);

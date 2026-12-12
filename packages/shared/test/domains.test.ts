@@ -12,3 +12,10 @@ test('matchesDomain is exact or subdomain only', () => {
   expect(matchesDomain('instagram.com', 'instagram.com')).toBe(true);
   expect(matchesDomain('notinstagram.com', 'instagram.com')).toBe(false);
 });
+
+test('normalizeDomain handles userinfo and protocol-relative input', () => {
+  expect(normalizeDomain('https://user:pw@www.example.com:8080/x')).toBe('example.com');
+  expect(normalizeDomain('//cdn.example.com/a.js')).toBe('cdn.example.com');
+  expect(normalizeDomain('user@site.com')).toBe('site.com');
+  expect(normalizeDomain('example.com.')).toBe('example.com');
+});

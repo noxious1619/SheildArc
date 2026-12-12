@@ -31,3 +31,10 @@ test('same-day window (a Schedule without enabled) works', () => {
 });
 
 test('dateKey uses local time', () => expect(dateKey(new Date(2026, 11, 17, 0, 5))).toBe('2026-12-17'));
+
+test('equal start and end means the whole listed day ("block TikTok all Saturday")', () => {
+  const sat = { start: '00:00', end: '00:00', days: [6] };
+  expect(isBedtime(sat, new Date(2026, 11, 19, 0, 0))).toBe(true);   // Sat 00:00
+  expect(isBedtime(sat, new Date(2026, 11, 19, 23, 59))).toBe(true); // Sat 23:59
+  expect(isBedtime(sat, new Date(2026, 11, 20, 0, 0))).toBe(false);  // Sun 00:00
+});

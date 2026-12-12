@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { PRESETS, policyConfigSchema, policyPatchJsonSchema, policyPatchSchema } from '../src/policy';
+import { PRESETS, clonePreset, policyConfigSchema, policyPatchSchema } from '../src/policy';
 
 const full = (p: (typeof PRESETS)[keyof typeof PRESETS]) => ({ ...p, version: 1, updatedAt: 'x' });
 
@@ -26,9 +26,14 @@ test('arcade is off in every preset (D8)', () => {
   for (const p of Object.values(PRESETS)) expect(p.enableArcade).toBe(false);
 });
 
-test('policyPatchJsonSchema is a JSON Schema object without $schema', () => {
-  expect(policyPatchJsonSchema).toHaveProperty('type', 'object');
-  expect(policyPatchJsonSchema).not.toHaveProperty('$schema');
+test('presets are deep-frozen and clonePreset gives an independent copy', () => {
+  expect(Object.isFrozen(PRESETS.focus.bedtime.days)).toBe(true);
+  const live = clonePreset('focus');
+  live.bedtime.days.pop();
+  live.bedtime.enabled = true;
+  expect(PRESETS.focus.bedtime.days).toHaveLength(7);
+  expect(PRESETS.senior.bedtime.enabled).toBe(false);
+  expect(PRESETS.senior.bedtime.days).toHaveLength(7);
 });
 
 test('schedule and timer days are optional (D43)', () => {
