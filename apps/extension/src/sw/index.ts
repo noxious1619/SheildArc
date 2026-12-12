@@ -4,6 +4,7 @@ import { flushQueue, queueAlert, type Transport } from './alertQueue';
 import { applyPolicy } from './applyPolicy';
 import { ensureOffscreen } from './offscreenManager';
 import { getCachedPolicy, onServerPolicy } from './policyCache';
+import { resetLocal, status, tick, type UsageCtx } from './usage';
 
 const transport: Transport = {
   async connected() { return (await chrome.storage.session.get('connected')).connected === true; },
@@ -18,6 +19,17 @@ const transport: Transport = {
 
 async function reapply() { await applyPolicy(await getCachedPolicy()); }
 
+async function usageCtx(): Promise<UsageCtx> {
+  const { system } = await chrome.storage.session.get('system');
+  return {
+    policy: await getCachedPolicy(),
+    judge: (system as { judgeDemoMode?: boolean } | undefined)?.judgeDemoMode === true,
+    applyPolicy,
+    send: (m) => transport.send(m),
+  };
+}
+const tickSchema = z.object({ host: z.string().max(253), visible: z.boolean() });
+
 async function onServer(msg: ServerMsg) {
   if (msg.type === 'policy') {
     const { freshPolicy } = await chrome.storage.session.get('freshPolicy');
@@ -27,15 +39,26 @@ async function onServer(msg: ServerMsg) {
     const { system } = await chrome.storage.session.get('system');
     await chrome.storage.session.set({ system: msg.state });
     if ((system as { judgeDemoMode?: boolean } | undefined)?.judgeDemoMode !== msg.state.judgeDemoMode) await reapply();
+  } else if (msg.type === 'demoReset') {
+    await resetLocal();
+    await chrome.storage.session.set({ freshPolicy: true }); // the re-seeded policy that follows is accepted
+    await reapply();
   }
 }
+
+let serverChain: Promise<void> = Promise.resolve();
 
 // Messages from content scripts and extension pages are validated here (trust boundary).
 const askSchema = z.object({ domain: domainSchema, reason: permissionReasonSchema, note: z.string().max(280).optional() });
 
 chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unknown>, _sender, respond) => {
   switch (m?.type) {
-    case 'sa:server': void onServer(m.msg as ServerMsg); return;
+    case 'sa:server': {
+      // Server messages are handled strictly in arrival order (demoReset must finish before the policy after it).
+      const msg = m.msg as ServerMsg;
+      serverChain = serverChain.then(() => onServer(msg)).catch((e) => console.error('[ShieldArc] server msg failed', e));
+      return;
+    }
     case 'sa:status': {
       const connected = m.connected === true;
       void chrome.storage.session.set({ connected, ...(connected ? { freshPolicy: true } : {}) })
@@ -56,6 +79,18 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
       const r = alertInputSchema.safeParse(m.alert);
       if (r.success) void queueAlert(r.data, transport);
       return;
+    }
+    case 'sa:tick': {
+      const r = tickSchema.safeParse(m);
+      if (!r.success) { respond(null); return; }
+      void usageCtx().then((c) => tick(r.data, new Date(), c)).then(respond);
+      return true;
+    }
+    case 'sa:timerStatus': {
+      const r = tickSchema.pick({ host: true }).safeParse(m);
+      if (!r.success) { respond(null); return; }
+      void usageCtx().then((c) => status(r.data.host, new Date(), c)).then(respond);
+      return true;
     }
     case 'sa:isConnected':
       void transport.connected().then((connected) => respond({ connected }));

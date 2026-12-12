@@ -23,6 +23,12 @@ const redirectTo = (ext: string, why: BlockReason, d?: string) =>
 
 const todaysGrants = (p: PolicyConfig, now: Date) => p.grants.filter((g) => g.dateKey === dateKey(now));
 
+/** Judge Demo Mode: limit minutes become seconds; a grant minute becomes 2 s (10 min → 20 s). */
+export const limitSec = (min: number, judge: boolean) => (judge ? min : min * 60);
+/** Extra seconds today's grants add to a timer (usage-based). */
+export const grantSec = (p: PolicyConfig, d: string, now: Date, judge: boolean) => todaysGrants(p, now)
+  .filter((g) => g.domain === d).reduce((sum, g) => sum + grantSeconds(g.extraMin, judge), 0);
+
 /** Earliest still-future grant expiry (ms), so rules are rebuilt the moment a lifted block returns. */
 export function nextGrantExpiry(p: PolicyConfig, now: Date): number | null {
   const t = todaysGrants(p, now).map((g) => Date.parse(g.expiresAt)).filter((x) => x > now.getTime());
@@ -36,8 +42,6 @@ export function nextGrantExpiry(p: PolicyConfig, now: Date): number | null {
 export function buildRules(p: PolicyConfig, s: RuleState, ext: string): DnrRule[] {
   const day = s.now.getDay();
   const grants = todaysGrants(p, s.now);
-  const limitSec = (min: number) => (s.judge ? min : min * 60);
-  const grantSec = (d: string) => grants.filter((g) => g.domain === d).reduce((sum, g) => sum + grantSeconds(g.extraMin, s.judge), 0);
   const used = (d: string) => s.usage[d] ?? 0;
   // A grant lifts a hard block (blocked, scheduled, bedtime) by wall clock: usage is only counted on timed domains.
   const grantActive = (d: string) => grants.some((g) => g.domain === d && Date.parse(g.expiresAt) > s.now.getTime());
@@ -58,7 +62,7 @@ export function buildRules(p: PolicyConfig, s: RuleState, ext: string): DnrRule[
   }
   for (const t of p.timers) {
     if (blocked.has(t.domain) || (t.days && !t.days.includes(day))) continue;
-    if (used(t.domain) >= limitSec(t.dailyLimitMin) + grantSec(t.domain)) block(t.domain, 'timeup');
+    if (used(t.domain) >= limitSec(t.dailyLimitMin, s.judge) + grantSec(p, t.domain, s.now, s.judge)) block(t.domain, 'timeup');
   }
   if (isBedtime(p.bedtime, s.now)) {
     rules.push({

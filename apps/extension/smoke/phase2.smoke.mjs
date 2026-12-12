@@ -2,9 +2,9 @@
 // Usage: npm run build -w apps/extension && npm run smoke -w apps/extension
 // Needs a Chromium that still accepts --load-extension (branded Chrome doesn't): Playwright's, via CHROMIUM_PATH
 // or `npx playwright-core install chromium`. Stop the real backend first (this binds port 4000).
-import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
 import { WebSocketServer } from 'ws';
+import { createServer } from 'node:http';
 import { mkdtempSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -28,12 +28,15 @@ let policy = {
   bedtime: { enabled: false, start: '21:00', end: '07:00', days }, grants: [], enableArcade: false,
 };
 const system = { judgeDemoMode: false, devMode: false, gracefulPauseUntil: null, extensionOnline: true, aiEngineOnline: true, policyLocked: false, egressCount: 0 };
-const seen = { hello: 0, heartbeat: [], ask: [] };
-let wss;
+const seen = { hello: 0, heartbeat: [], ask: [], usage: null };
+let wss, http;
 const clients = new Set();
 const broadcast = (m) => { for (const c of clients) c.send(JSON.stringify(m)); };
 function startServer() {
-  wss = new WebSocketServer({ host: '127.0.0.1', port: 4000, path: '/ws' });
+  // HTTP for *.localhost pages (stand-in timed site) + WebSocket /ws on the same port, like the real backend.
+  http = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' }); res.end('<!doctype html><title>feed</title><h1>Social feed</h1><video></video>'); });
+  wss = new WebSocketServer({ server: http, path: '/ws' });
+  http.listen(4000, '127.0.0.1');
   wss.on('connection', (ws) => {
     clients.add(ws); ws.on('close', () => clients.delete(ws));
     ws.on('message', (buf) => {
@@ -41,6 +44,7 @@ function startServer() {
       if (m.type === 'hello') { seen.hello++; log('hello', JSON.stringify(m)); ws.send(JSON.stringify({ type: 'policy', policy })); ws.send(JSON.stringify({ type: 'system', state: system })); }
       if (m.type === 'heartbeat') { seen.heartbeat.push(Date.now()); log('heartbeat', JSON.stringify(m)); }
       if (m.type === 'askPermission') { seen.ask.push(m); log('askPermission', JSON.stringify(m)); }
+      if (m.type === 'usage') { seen.usage = m; }
     });
   });
 }
@@ -135,9 +139,47 @@ local.closeAllConnections(); local.close();
 setPolicy((p) => { p.bedtime.enabled = false; });
 await sleep(700);
 
+// Task 2.4: timer on a local stand-in site in Judge Demo Mode (30 min → 30 s), overlay, Ask Parent, grant
+broadcast({ type: 'system', state: { ...system, judgeDemoMode: true } });
+setPolicy((p) => { p.timers.push({ domain: 'social-feed.localhost', dailyLimitMin: 30 }); });
+await sleep(800);
+const feed = await ctx.newPage();
+await feed.goto('http://social-feed.localhost:4000/');
+await feed.bringToFront();
+const tT = Date.now();
+const overlayShown = () => feed.evaluate(() => !!document.querySelector('shieldarc-timer')?.shadowRoot?.querySelector('.over'));
+await feed.waitForFunction(() => !document.querySelector('shieldarc-timer')?.shadowRoot?.querySelector('.pill')?.hidden, null, { timeout: 8000 }).catch(() => {});
+check('countdown pill visible on timed site', await feed.evaluate(() => !document.querySelector('shieldarc-timer')?.shadowRoot?.querySelector('.pill')?.hidden));
+while (!(await overlayShown()) && Date.now() - tT < 45000) await sleep(500);
+check("time's up overlay after the 30 s judge limit", await overlayShown(), `${((Date.now() - tT) / 1000).toFixed(1)} s`);
+check('usage sent as running total', seen.usage?.domain === 'social-feed.localhost' && seen.usage.seconds >= 30, JSON.stringify(seen.usage));
+const feed2 = await ctx.newPage();
+await feed2.goto('http://social-feed.localhost:4000/', { waitUntil: 'commit' }).catch(() => {});
+check('next navigation hits the timeup redirect', feed2.url().includes('why=timeup'), feed2.url());
+await feed2.close();
+await feed.bringToFront();
+await feed.evaluate(() => document.querySelector('shieldarc-timer').shadowRoot.querySelector('.over button').click());
+await sleep(600);
+check('overlay ask reaches backend', seen.ask.at(-1)?.domain === 'social-feed.localhost' && seen.ask.at(-1)?.reason === 'ten_mins', JSON.stringify(seen.ask.at(-1)));
+const tG = Date.now();
+broadcast({ type: 'permissionDecision', id: 'p2', approved: true, extraMin: 10, domain: 'social-feed.localhost' });
+setPolicy((p) => p.grants.push({ domain: 'social-feed.localhost', extraMin: 10, dateKey: dk, expiresAt: new Date(Date.now() + 20000).toISOString() }));
+while ((await overlayShown()) && Date.now() - tG < 3000) await sleep(100);
+check('overlay gone within 2 s of approval', !(await overlayShown()) && Date.now() - tG < 2000, `${Date.now() - tG} ms`);
+check('toast says +10 min approved', await feed.evaluate(() => document.querySelector('shieldarc-timer').shadowRoot.querySelector('.toast')?.textContent === '+10 min approved'));
+await feed.screenshot({ path: SHOT.replace('.png', '-timer.png') });
+
+// demoReset: usage cleared and a lower-version re-seeded policy is accepted mid-connection
+broadcast({ type: 'demoReset', at: new Date().toISOString() });
+policy.version = 1; policy.grants = []; broadcast({ type: 'policy', policy });
+await sleep(800);
+const st = await sw.evaluate(async () => ({ usage: (await chrome.storage.local.get('usage')).usage, v: (await chrome.storage.local.get('policy')).policy?.version }));
+check('demoReset clears usage and accepts the re-seeded policy', !st.usage && st.v === 1, JSON.stringify(st));
+broadcast({ type: 'system', state: system });
+
 // Fail closed: backend down → cached policy still enforced (discord stays blocked)
 for (const c of clients) c.terminate();
-await new Promise((r) => wss.close(r));
+await new Promise((r) => wss.close(r)); http.closeAllConnections(); await new Promise((r) => http.close(r));
 await sleep(1500);
 await page.goto('https://discord.com/').catch(() => {});
 check('backend down → cached policy still blocks discord', blockedUrl());
@@ -152,7 +194,7 @@ const tR = Date.now();
 while (!seen.hello && Date.now() - tR < 10000) await sleep(200);
 check('reconnects after backend returns', seen.hello > 0, `${Date.now() - tR} ms`);
 
-await ctx.close(); wss.close();
+await ctx.close(); wss.close(); http.close();
 const failed = results.filter((x) => x[0] === 'FAIL');
 console.log(`\n${results.length - failed.length}/${results.length} checks passed · screenshot: ${SHOT}`);
 process.exit(failed.length ? 1 : 0);
