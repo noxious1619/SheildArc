@@ -14,9 +14,9 @@ const PRIORITY = { domain: 1, bedtime: 2, grantAllow: 3 } as const;
 // Bedtime never blocks the dashboard, backend or sandbox (subdomains of these are excluded too).
 const ALWAYS_ALLOWED = ['localhost', '127.0.0.1'];
 
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// Host is the domain or a subdomain, then an optional port, then the end or a path/query/fragment.
-const domainRegex = (d: string) => `^https?://([^/?#@]*\\.)?${esc(d)}(:\\d+)?([/?#].*)?$`;
+// Matching is by requestDomains (Chrome's canonical host: subdomains, userinfo and trailing dots handled by Chrome).
+// The regex only captures the whole URL as \0 for the substitution.
+const ANY_HTTP = '^https?://.*';
 // The original URL goes after '#' (\0 = whole match) so the block page can return to it after approval.
 const redirectTo = (ext: string, why: BlockReason, d?: string) =>
   ({ regexSubstitution: `${ext}/blocked.html?${d ? `d=${d}&` : ''}why=${why}#\\0` });
@@ -39,7 +39,7 @@ export function buildRules(p: PolicyConfig, s: RuleState, ext: string): DnrRule[
   const block = (d: string, why: BlockReason) => rules.push({
     priority: PRIORITY.domain,
     action: { type: 'redirect', redirect: redirectTo(ext, why, d) },
-    condition: { regexFilter: domainRegex(d), resourceTypes: ['main_frame'] },
+    condition: { regexFilter: ANY_HTTP, requestDomains: [d], resourceTypes: ['main_frame'] },
   });
 
   const blocked = new Set<string>();
@@ -57,7 +57,7 @@ export function buildRules(p: PolicyConfig, s: RuleState, ext: string): DnrRule[
     rules.push({
       priority: PRIORITY.bedtime,
       action: { type: 'redirect', redirect: redirectTo(ext, 'bedtime') },
-      condition: { regexFilter: '^https?://.*', excludedRequestDomains: ALWAYS_ALLOWED, resourceTypes: ['main_frame'] },
+      condition: { regexFilter: ANY_HTTP, excludedRequestDomains: ALWAYS_ALLOWED, resourceTypes: ['main_frame'] },
     });
     const granted = [...new Set(p.grants.filter((g) => g.dateKey === today).map((g) => g.domain))].filter(grantActive);
     for (const d of granted) rules.push({
