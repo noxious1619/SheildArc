@@ -22,7 +22,12 @@ Everything about the project that isn't code goes here.
 - [decisions/05-hackathon-timeline-and-repo.md](decisions/05-hackathon-timeline-and-repo.md) — event dates (Round 1: 17 Dec online, Round 2: 19 Dec Delhi), repo stays public
 - [decisions/06-submission-prep-and-llm-endpoint.md](decisions/06-submission-prep-and-llm-endpoint.md) — Round 1 prep (repo, README with credits, demo video), Ollama via OpenAI-style endpoint
 - [decisions/07-plan-review-and-hardware.md](decisions/07-plan-review-and-hardware.md) — plan review: lanes, PIN for graceful-pause, testing discipline, laptop roles, verified versions
-- [implementation/01-implementation-plan.md](implementation/01-implementation-plan.md) — full build plan: Phase 0 speed test → Phase 9 finale (reviewed, decision 07)
+- [decisions/08-safety-arcade-games.md](decisions/08-safety-arcade-games.md) — Safety Arcade: 3 games, Easy Mode only (Dishant)
+- [plans/03-safety-arcade-spec.md](plans/03-safety-arcade-spec.md) — arcade product and design spec
+- [implementation/01-implementation-plan.md](implementation/01-implementation-plan.md) — full build plan: team workflow, file ownership, Phase 0 → Phase 9
+- [implementation/02-arcade-implementation-plan.md](implementation/02-arcade-implementation-plan.md) — arcade build plan (Phase 9)
+
+Claude Code reads [`CLAUDE.md`](../CLAUDE.md) at the repo root: ownership, workflow and hard rules in one page.
 - [plans/02-speed-test-checklist.md](plans/02-speed-test-checklist.md) — 1-hour benchmark on the demo laptop (gate for the Branch 1 plan)
 
 ## Source of truth

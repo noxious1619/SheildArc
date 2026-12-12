@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-10
 - **Author:** Lokesh (drafted with Claude)
-- **Status:** Reviewed by Dishant (audit 2026-12-10); corrections applied per [decision 07](../decisions/07-plan-review-and-hardware.md). Nothing here is built yet.
+- **Status:** Reviewed by Dishant (audit 2026-12-10); corrections applied per [decision 07](../decisions/07-plan-review-and-hardware.md). Re-planned 2026-12-12: team workflow, file ownership, sandbox moved to Lane A, arcade (decision 08) slotted into Phase 9. Nothing here is built yet.
 
 > **For agentic workers:** work one phase (or one 2–3-task slice) per fresh session or agent (D33). Give it this plan's Global Constraints, the Shared interfaces, its own phase section, and the current repo. Review the diff and run the phase's smoke check before merging. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -59,24 +59,63 @@ These are the five failure modes most likely to bite on stage that no feature te
 
 ---
 
-## Timeline and lanes
+## Team workflow (read before every task)
 
-Two people work in parallel, split along the HTTP/WebSocket boundary (D30). **Lane A, Lokesh (Browser & OS):** the Chrome extension (Phases 2 and 4, and the content-script half of Phase 6), the image blur, and the Windows scripts and drills (Phase 3, on the demo laptop). **Lane B, Dishant (Backend, Local AI & Web):** the Node backend (Phase 1), the LLM client and every AI endpoint (the backend half of Phase 6), the dashboard (Phase 5) and the Red-Team sandbox (Task 4.0). Task 1.1 (the shared contract) is done **together on 11 Dec morning**; after that the lanes don't block each other. If Lane B falls behind, the sandbox pages move to Lane A first.
+Both of us build with Claude Code and the same [CLAUDE.md](../../CLAUDE.md). The rules below make sure we never edit the same files at the same time, and that either of us can pick up the other's task from where it stopped.
+
+### Who owns which files
+
+| Owner | Paths | Notes |
+|---|---|---|
+| **Lane A — Lokesh** (Browser & OS) | `apps/extension/**`, `apps/sandbox/**`, `scripts/windows/**`, `scripts/copy-vendor.mjs`, `scripts/check-offline.mjs` | Extension, Red-Team sandbox pages, Windows scripts |
+| **Lane B — Dishant** (Backend, AI & Web) | `apps/backend/**`, `apps/dashboard/**` (including `app/arcade/**`) | Backend, LLM client, AI endpoints, dashboard, arcade |
+| **Shared** (contract) | `packages/shared/**`, root `package.json`, `package-lock.json`, `tsconfig.base.json`, `.gitignore`, `CLAUDE.md` | Change only through a *contract PR* (below) |
+| **Docs** | `docs/**` | Anyone. Each person ticks their own tasks' checkboxes in the same PR as the task |
+
+The sandbox lives in its own folder (`apps/sandbox/`, Lane A) so the person writing a content script also writes the page it's tested on. The backend serves it unchanged (Task 1.6).
+
+### Branches and merging
+- `main` is always runnable. Never push straight to `main` except docs-only commits.
+- One branch per task: `a/<task>-<slug>` or `b/<task>-<slug>`, e.g. `a/2.3-dnr-rules`, `b/1.6-routes-hub`. Short-lived: merged the same day.
+- **Claim a task** by pushing its branch and opening a **draft PR** titled `[2.3] DNR rules`. The PR list is the live status board; there is no separate status file to conflict on.
+- Before opening the PR for review: `git fetch && git rebase origin/main`, then `npm test` and `npm run lint` from the root. Merge with **squash**.
+- A PR that touches only its owner's paths and passes tests may be self-merged. A PR that touches another lane's paths or `packages/shared` needs the other person's OK, or at least a ping.
+
+### Contract changes (`packages/shared`)
+- **Additive only:** new optional fields, new union members, new functions. Never rename or remove without both agreeing.
+- A contract change goes in **its own small PR** (`[contract] add arcade message`), merged **before** the feature PR that uses it. Tell the other person; they rebase.
+- If you need a contract change mid-task, open the contract PR, merge it, rebase your task branch onto it, and carry on.
+
+### Lockfile and dependencies
+- Add dependencies only inside your workspace: `npm i <pkg> -w apps/<name>`.
+- **Never hand-merge `package-lock.json`.** On a conflict: `git checkout origin/main -- package-lock.json && npm install`, then commit.
+- Root `package.json` scripts are written once in Task 1.1 and use `--workspaces`, so nobody needs to edit them later.
+
+### Decision numbers
+Pull before adding a decision. If two people pick the same number, whoever pushes second renumbers (this happened with 08; the speed-test decision is now **09**).
+
+### Picking up the other person's task
+- Every task in this plan lists its files, interfaces and tests, so anyone can start it cold.
+- If you stop mid-task: push the branch and put **`Next step:`** plus anything surprising in the draft PR description.
+- To take over: check out that branch, read the PR description, and continue. Tell the owner.
+- Each lane can test its side alone: Lane A's unit tests mock `chrome.*`; Lane B's API tests use Fastify `inject` and a real `ws` client. The real end-to-end smoke checks start once Task 1.6 is on `main` (Sunday night).
+
+## Timeline
+
+Re-planned on **12 Dec** (Phase 0 hadn't run yet), so two build days are gone. Meme Shield and Reality Lens are now scheduled only for Wednesday, **if there's time**. Everything else stays.
 
 | Day | Date | Lane A — Lokesh | Lane B — Dishant | Gate at end of day |
 |---|---|---|---|---|
-| Thu | 10 Dec (night) | Install Ollama, pull models (Phase 0 setup) | Same on his laptop; collect test images | Both laptops ready for the speed test |
-| Fri | 11 Dec | **AM:** Phase 0 on his laptop · **Together:** Task 1.1 · **PM:** 2.1, 2.2 | **AM:** Phase 0 on his laptop · **Together:** Task 1.1 · **PM:** 1.2, 1.3, 1.4 | Decision 08 recorded; shared contract merged |
-| Sat | 12 Dec | 2.3, 2.4, 2.5 | 1.5, 1.6, **1.7 (LLM client + warm-up)**, 4.0 sandbox skeleton | Block + timer + Ask Permission work end to end against the real backend |
-| Sun | 13 Dec | 4.1 blur, 4.2 self-harm | 6.2 Rule Bar + 6.3 Supervisor **endpoints**, 5.1, 5.2 | Rule Bar and Supervisor answer correctly via the API; Airplane-Mode blur works |
-| Mon | 14 Dec | 3.1, 3.2 (demo laptop), 4.3, 6.3 content script | 5.3 Control Room (with Rule Bar UI), 5.4 | Flagship AI visible in the UI; tamper alert fires |
-| Tue | 15 Dec | 6.6, 6.4, 6.5 content scripts, 2.6 popup | 6.4, 6.5, 6.6 endpoints + their sandbox pages, 5.5 | All Screens 1–8 functional; **cut check at 12:00** |
-| Wed | 16 Dec | Phase 7 drills (7.1, 7.2) | Phase 7 (7.3, 7.4 rehearsal) | **Feature freeze 20:00.** Full offline rehearsal passes on both laptops |
+| Sat | 12 Dec | Phase 0 on his laptop · **Together (evening):** Task 1.1 | Phase 0 on his laptop · **Together (evening):** Task 1.1 | Decision 09 recorded; contract merged to `main` |
+| Sun | 13 Dec | 2.1, 2.2, 2.3, 4.0 sandbox skeleton | 1.2, 1.3, 1.4, 1.5, 1.6 | Backend serves policy + WS on `main`; extension builds and loads |
+| Mon | 14 Dec | 2.4, 2.5, 4.1 blur, 4.2 self-harm | 1.7 LLM client, 6.2 Rule Bar + 6.3 Supervisor **endpoints**, 5.1 | Block + timer + Ask Permission end to end; Airplane-Mode blur; Rule Bar answers via the API |
+| Tue | 15 Dec | 4.3, 3.1, 6.3 content script + chat page, 6.6 content script + compose page | 5.2, 5.3 (with Rule Bar UI), 5.4, 6.6 caption endpoint | Screens 1, 2, 4–9 functional; **cut check at 18:00** |
+| Wed | 16 Dec | 2.6 popup, 3.2 drills, 7.1, 7.2; *if time:* 6.4, 6.5 content | 5.5, 5.6, 7.3; *if time:* 6.4, 6.5 endpoints | **Feature freeze 20:00**, then 7.4 rehearsal together on both laptops |
 | Thu | 17 Dec | Phase 8 (8.1 README, 8.4 submit) | Phase 8 (8.2 video, 8.3 design pass) | **Submit by 18:00** (3 h buffer before 21:00) |
-| Fri | 18 Dec | Phase 9 stretch | Phase 9 pitch deck | Rehearsed 3-min demo ×3 |
-| Sat | 19 Dec | Finale, 09:00–17:00 | Finale | Polish only, no new features |
+| Fri | 18 Dec | Phase 9: watchdog, demo polish | Phase 9: arcade A1–A2 ([plan 02](02-arcade-implementation-plan.md)), pitch deck | Rehearsed 3-min demo ×3 |
+| Sat | 19 Dec | Finale, 09:00–17:00 | Finale; arcade A3–A4 only if A1–A2 are solid | No new features after 13:00 |
 
-**Cut order if behind at the Tue 12:00 check.** Drop from the top; each item is independent:
+**Cut order if behind at the Tue 18:00 check.** Drop from the top; each item is independent:
 1. Meme Shield (6.5). The blur already covers images.
 2. Reality Lens (6.4).
 3. The anti-doxxing caption rewrite (keep EXIF strip + OCR PII).
@@ -84,12 +123,6 @@ Two people work in parallel, split along the HTTP/WebSocket boundary (D30). **La
 5. Lookalike banner Senior extras (keep the basic banner).
 
 **Never cut:** blur, site block + Instagram timer + Ask Permission, self-harm shield, Control Room + Rule Bar, alert feed + ledger, Supervisor, tamper detection, Reset Demo.
-
-## Branching
-
-- `main` is always demoable. Each phase gets a branch `phase/<n>-<name>`, merged to `main` when its gate passes. Small PRs; the other person reviews.
-- Run `npm test` and `npm run lint` before each merge. Never commit with failing tests.
-- Commit messages: `feat:`, `fix:`, `test:`, `docs:`, `chore:`.
 
 ## Repository layout
 
@@ -101,6 +134,7 @@ packages/shared/src/
   alerts.ts                   Alert, Severity, AlertSource
   time.ts                     dateKey(), isBedtime(), minutesUntil()
   domains.ts                  normalizeDomain(), matchesDomain(), lookalikeScore()
+  arcade.ts                   ArcadeProfile, GameResultPayload, … (plan 02, Lane B adds it)
 apps/backend/src/
   server.ts                   Fastify bootstrap, binds 127.0.0.1:4000
   db.ts                       node:sqlite open + migrations
@@ -117,8 +151,9 @@ apps/backend/src/
   llm/client.ts               OpenAI-style chat call with a JSON schema
   llm/prompts.ts              system prompts per feature
   ai/ruleBar.ts  ai/supervisor.ts  ai/realityLens.ts  ai/meme.ts  ai/caption.ts
-  routes/*.ts                 REST routes grouped by area
-  sandbox/                    static Red-Team pages (served per *.localhost host)
+  routes/*.ts                 REST routes grouped by area (arcade routes per plan 02)
+apps/sandbox/                 Lane A: static Red-Team pages, one folder per *.localhost host
+  redteam/  social-feed/  companion-ai/  shop/  search/  CREDITS.md
 apps/extension/
   manifest.json               MV3; fixed "key" so the extension ID is stable
   build.mjs                   esbuild bundles → dist/
@@ -131,6 +166,7 @@ apps/extension/
   vendor/                     tesseract worker/core/lang (git-ignored, copied from node_modules by script)
 apps/dashboard/               Next.js app (App Router)
   app/unlock  app/(control)/page.tsx  app/alerts  app/sites
+  app/arcade/                 Safety Arcade (plan 02), NOT behind the parent PIN
   lib/api.ts  lib/ws.ts  lib/tokens.css
 scripts/windows/
   lock.ps1  unlock.ps1  verify.ps1
@@ -163,9 +199,9 @@ export interface PolicyConfig {
   timers: SiteTimer[];
   bedtime: Bedtime;
   grants: Grant[];
-  enableArcade: false;
+  enableArcade: boolean;            // default false (D8); true only when the arcade ships
 }
-export type PolicyPatch = Partial<Omit<PolicyConfig, 'version'|'updatedAt'|'enableArcade'>>;
+export type PolicyPatch = Partial<Omit<PolicyConfig, 'version'|'updatedAt'>>;
 export const PRESETS: Record<PresetId, Omit<PolicyConfig,'version'|'updatedAt'>>;
 export const policyConfigSchema: z.ZodType<PolicyConfig>;
 export const policyPatchSchema: z.ZodType<PolicyPatch>;   // also exported as JSON Schema for the LLM
@@ -183,14 +219,16 @@ export type ClientMsg =
   | { type: 'heartbeat'; at: string; policyVersion: number; dnrRuleCount: number }
   | { type: 'alert'; alert: AlertInput; queuedAt?: string }
   | { type: 'usage'; domain: string; dateKey: string; seconds: number }
-  | { type: 'askPermission'; domain: string; reason: 'homework'|'ten_mins'|'finish_message'; note?: string };
+  | { type: 'askPermission'; domain: string; reason: PermissionReason; note?: string };
 export type ServerMsg =
   | { type: 'policy'; policy: PolicyConfig }
   | { type: 'alert'; alert: Alert }
   | { type: 'permissionRequest'; request: PermissionRequest }
   | { type: 'permissionDecision'; id: string; approved: boolean; extraMin: number; domain: string }
-  | { type: 'system'; state: SystemState };
-export interface PermissionRequest { id: string; at: string; domain: string; reason: string; note?: string; status: 'pending'|'approved'|'denied' }
+  | { type: 'system'; state: SystemState }
+  | { type: 'arcade'; profile: ArcadeProfile };              // added by plan 02 (arcade); replaces its 'ARCADE_UPDATED'
+export type PermissionReason = 'homework' | 'ten_mins' | 'finish_message' | 'arcade';
+export interface PermissionRequest { id: string; at: string; domain: string; reason: PermissionReason; note?: string; status: 'pending'|'approved'|'denied' }
 export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefulPauseUntil: string | null;
   extensionOnline: boolean; aiEngineOnline: boolean; policyLocked: boolean; egressCount: number }
 ```
@@ -218,7 +256,7 @@ export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefu
 
 ---
 
-## Phase 0 — Speed test (gate, 11 Dec morning, ~1.5 h, both laptops in parallel)
+## Phase 0 — Speed test (gate, 12 Dec, ~1.5 h, both laptops in parallel)
 
 **Goal:** confirm the numbers every later phase depends on, on **both** laptops (D34): Lokesh's (Core Ultra 9 275HX, 64 GB, RTX 5070 Ti 12 GB) is the **primary demo laptop**; Dishant's (i5-12450HX, 16 GB, RTX 3050 6 GB) is the **backup demo laptop** and the "typical family laptop" reference.
 
@@ -230,21 +268,21 @@ export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefu
 
 - [ ] **Step 1:** Each person does sections 0–4 and 2b of [plans/02-speed-test-checklist.md](../plans/02-speed-test-checklist.md) on their own laptop. Section 5 (Windows policies) runs only on the primary demo laptop, and is undone at the end. Throwaway scripts go in `C:\temp\shieldarc-speedtest`, not the repo.
 - [ ] **Step 2:** Copy the filled tables into `findings/03-speed-test-results.md`. Add one line per section: PASS, or FAIL plus the exact error text.
-- [ ] **Step 3:** Decide, and record as **decision 08**:
+- [ ] **Step 3:** Decide, and record as **decision 09**:
   - The text model: the **largest** candidate that meets the targets on **both** laptops, so the backup laptop can run the same demo.
   - Ollama or llama-server (D29 rule: ≥ 30 % faster).
   - Where OCR runs: in the offscreen document by default, or in the backend if the MV3 worker or CSP fails (Dishant's note).
   - Whether NSFWJS runs in offscreen (default) or ONNX Runtime Web is needed (D17).
   - Measured policy-apply latency: how long Chrome takes to pick up registry changes.
-- [ ] **Step 4:** Commit: `docs: record speed test results and decision 08`.
+- [ ] **Step 4:** Commit: `docs: record speed test results and decision 09`.
 
 **Gate:** if peak RAM on Dishant's 16 GB laptop is > 13.5 GB with everything running, pick a smaller model. If NSFWJS fails in offscreen *and* in ONNX Runtime Web, the blur moves to the backend (D1 fallback). Raise it before continuing.
 
 ---
 
-## Phase 1 — Monorepo, shared types, backend core (11–12 Dec, Lane B; Task 1.1 together)
+## Phase 1 — Monorepo, shared types, backend core (12–14 Dec, Lane B; Task 1.1 together)
 
-**Goal:** a tested backend that stores the policy, broadcasts it in < 1 s, logs alerts to a hash-chained ledger, gates changes behind the PIN, detects tamper, and talks to the local LLM (Task 1.7). Lane B owns it; Task 1.1 is done together.
+**Goal:** a tested backend that stores the policy, broadcasts it in < 1 s, logs alerts to a hash-chained ledger, gates changes behind the PIN, detects tamper, serves the sandbox, and talks to the local LLM (Task 1.7). Lane B owns it; Task 1.1 is done together.
 
 ### Task 1.1: Workspace scaffold and shared package
 
@@ -436,6 +474,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 | GET | `/api/alerts` | `?severity&source&q&limit` → `Alert[]` |
 | GET | `/api/ledger` · `/api/ledger/verify` · `/api/ledger/export` | → entries / verify result / a JSON file download |
 | GET | `/api/permissions?status=pending` | → `PermissionRequest[]` |
+| POST | `/api/permissions` | `{domain, reason, note?}` → `PermissionRequest` (same as the WS `askPermission`; used by the arcade's +10 min button) |
 | POST 🔒 | `/api/permissions/:id/decision` | `{approved, extraMin}` → `PermissionRequest` |
 | GET | `/api/system/state` | → `SystemState` |
 | POST 🔒 | `/api/system/graceful-pause` | `{minutes, reason}` → `SystemState` |
@@ -446,6 +485,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - Graceful-pause is protected by the Parent PIN like every other change (D31). `unlock.ps1` asks for the PIN.
 - **WebSocket `/ws`:** on `hello`, send `policy` and `system` immediately. Every policy mutation broadcasts `policy` to all clients. `heartbeat` from the extension updates `lastHeartbeatAt`. `alert` is stored, then broadcast. `askPermission` creates a request and broadcasts `permissionRequest`. A decision broadcasts `permissionDecision` plus the new `policy`.
 - CORS: allow `http://localhost:3000` and `chrome-extension://<fixed id>` only. Bind to `127.0.0.1`.
+- **Sandbox hosting:** requests whose `Host` is `<name>.localhost:4000` are served from `apps/sandbox/<name>/` (path from `SANDBOX_DIR`, default `../sandbox` relative to the backend). Unknown names → 404. Lane A only adds files there; this route never needs to change.
 
 - [ ] **Step 1: Failing tests:**
   - `PATCH /api/policy without a token → 401`
@@ -456,6 +496,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - `alert over ws appears in GET /api/alerts`
   - `askPermission → dashboard client receives permissionRequest`
   - `queued alert with queuedAt keeps its original time`
+  - `GET / with Host social-feed.localhost:4000 serves apps/sandbox/social-feed/index.html; unknown host → 404` (use a temp `SANDBOX_DIR`)
 - [ ] **Steps 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5:** Add the `dev` script: `tsx watch src/server.ts`. On start it runs `seed` if the db is empty (PIN from `SHIELDARC_PIN`, default `1234`, documented in the README as the demo PIN), starts the tamper monitor, and logs `ShieldArc backend on http://127.0.0.1:4000`.
 - [ ] **Step 6:** Commit: `feat(backend): REST API and websocket hub`.
@@ -470,7 +511,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - parses `choices[0].message.content` and validates it with zod
   - on `invalid`, retries once
 - `warmUp(): Promise<number>`: a 1-token call; runs on startup and from `resetDemo`. It sets `SystemState.aiEngineOnline`.
-- Env: `LLM_BASE_URL` (default `http://127.0.0.1:11434/v1`), `LLM_MODEL` (default from decision 08).
+- Env: `LLM_BASE_URL` (default `http://127.0.0.1:11434/v1`), `LLM_MODEL` (default from decision 09).
 - Before sending, strip the `$schema` key that `z.toJSONSchema` adds; Phase 0 confirms Ollama accepts the rest of the generated schema.
 - [ ] **Step 1: Failing tests:** `valid response → ok`; `$schema key is stripped`; `server down → offline` (no throw); `slow → timeout at 8 s`; `bad JSON twice → invalid`; `request body contains response_format.json_schema.schema`.
 - [ ] **Steps 2–4:** FAIL → implement → PASS.
@@ -480,7 +521,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ---
 
-## Phase 2 — Extension core: blocking, timers, Ask Permission, popup (11–12 Dec, Lane A; popup 15 Dec)
+## Phase 2 — Extension core: blocking, timers, Ask Permission, popup (13–14 Dec, Lane A; popup 16 Dec)
 
 **Goal:** the Kid preset is enforced in Chrome, live-updated from the backend, and keeps working with the backend down.
 
@@ -597,7 +638,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ---
 
-## Phase 3 — Windows lock scripts and tamper detection live (14 Dec, Lane A, on the primary demo laptop)
+## Phase 3 — Windows lock scripts and tamper detection live (15–16 Dec, Lane A, on the primary demo laptop)
 
 **Goal:** the OS-level lock holds on the demo laptop, and removing the extension raises a live tamper alert. Lokesh's laptop is both a dev and the demo machine, so **apply `lock.ps1` only for drills and rehearsal, and run `unlock.ps1` straight after (D19).**
 
@@ -645,19 +686,17 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ---
 
-## Phase 4 — Fast-path protection: blur, self-harm, lookalike (12–14 Dec; sandbox Lane B, rest Lane A)
+## Phase 4 — Fast-path protection: blur, self-harm, lookalike (13–15 Dec, Lane A)
 
-### Task 4.0: Red-Team sandbox skeleton (Lane B)
+### Task 4.0: Red-Team sandbox skeleton (Lane A)
 
 **Files:**
-- Create: `apps/backend/src/sandbox/{redteam,social-feed,companion-ai,shop,search}/index.html` + assets
-- Modify: `server.ts` (route by `Host` header: `<name>.localhost:4000` → `sandbox/<name>/`)
-- Test: `test/sandbox.test.ts`
+- Create: `apps/sandbox/{redteam,social-feed,companion-ai,shop,search}/index.html` + assets
+- Host routing already exists from Task 1.6; nothing in `apps/backend` changes
 
 - `redteam.localhost:4000` is Screen 1: a grid of scenario cards, each a link opening the right sandbox page with a scenario query, e.g. `social-feed.localhost:4000/?scenario=blur`. Scenarios: blur, meme, phishing (`paypa1-login` lookalike form), self-harm search, chatbot grooming, dark-pattern checkout, doxxing compose, Instagram timer.
-- Test images: SFW-for-judges images that NSFWJS scores as `Sexy` above the threshold (e.g. swimwear stock with a permissive licence). Note the licence in `sandbox/CREDITS.md`. **No explicit images in the repo.**
-- [ ] **Step 1: Failing test:** `GET / with Host social-feed.localhost:4000 serves the social-feed index`; `unknown host → 404`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS. Pages use the brand tokens and match the mock sites in the designs. Change their labels from `.local` to `.localhost`.
+- Test images: SFW-for-judges images that NSFWJS scores as `Sexy` above the threshold (e.g. swimwear stock with a permissive licence). Note the licence in `apps/sandbox/CREDITS.md`. **No explicit images in the repo.**
+- [ ] **Step 1:** Build the pages (static HTML/CSS/JS, no build step). **Smoke (manual):** each host opens in Chrome; an unknown host gives 404. Pages use the brand tokens and match the mock sites in the designs. Change their labels from `.local` to `.localhost`.
 - [ ] **Step 5:** Commit: `feat(sandbox): red-team hub and mock sites`.
 
 ### Task 4.1: Pre-paint blur with NSFWJS (Screen 3)
@@ -725,7 +764,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ---
 
-## Phase 5 — Parent dashboard (13–15 Dec, Lane B)
+## Phase 5 — Parent dashboard (14–16 Dec, Lane B)
 
 **Goal:** Screens 2, 4 (card) and 7, plus the PIN/preset gate, built pixel-close to the designs.
 
@@ -742,7 +781,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - The token lives in `sessionStorage`. Any 401 → redirect to `/unlock`.
 - The fonts load with `next/font/local`. Tailwind 4 is CSS-first: the brand tokens go in an `@theme` block in `app/globals.css` (no `tailwind.config.js`).
 - [ ] **Step 1: Failing tests:** `patchPolicy sends a bearer token`; `401 triggers onUnauthorized`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS. Phase 1 lands before 5.1 starts (13 Dec), so it runs against the real backend; no mocks.
+- [ ] **Steps 2–4:** FAIL → implement → PASS. Task 1.6 is on `main` before 5.1 starts (14 Dec), so it runs against the real backend; no mocks.
 - [ ] **Step 5:** Commit: `feat(dashboard): shell, tokens, typed API and socket`.
 
 ### Task 5.2: PIN unlock and preset selector
@@ -798,9 +837,9 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ---
 
-## Phase 6 — Reasoning-path AI (13–15 Dec, both lanes)
+## Phase 6 — Reasoning-path AI (14–16 Dec; endpoints Lane B, content scripts + pages Lane A)
 
-**Goal:** Rule Bar, Chatbot Supervisor, Reality Lens, Meme Shield and anti-doxxing, all against the sandbox first (D17), all local. The LLM client is Task 1.7. Endpoints are Lane B; content scripts are Lane A. Rule Bar and Supervisor endpoints land on **13 Dec**, the rest on 15 Dec.
+**Goal:** Rule Bar, Chatbot Supervisor, Reality Lens, Meme Shield and anti-doxxing, all against the sandbox first (D17), all local. The LLM client is Task 1.7. Endpoints are Lane B; content scripts are Lane A. Rule Bar and Supervisor endpoints land on **14 Dec**, anti-doxxing on 15 Dec, Reality Lens and Meme Shield on 16 Dec only if there's time.
 
 ### Task 6.2: AI Rule Bar (Screen 2)
 
@@ -858,7 +897,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - `ocr(blobOrUrl): Promise<{ text: string; words: { text: string; bbox: {x0,y0,x1,y1} }[]; ms }>`
   - `createWorker('eng', 1, { workerPath, corePath, langPath, workerBlobURL: false, cacheMethod: 'none' })`, all from `chrome.runtime.getURL('vendor/tesseract/...')`; `corePath` is the folder, not one file
   - one worker reused; word boxes come from `worker.recognize(img, {}, { blocks: true })` (only `text` is returned by default)
-  - if decision 08 moved OCR to the backend, the same signature lives in `apps/backend/src/ai/ocr.ts`
+  - if decision 09 moved OCR to the backend, the same signature lives in `apps/backend/src/ai/ocr.ts`
 - Candidates: images NSFWJS marked safe, ≥ 200×200, and either `data-meme` (sandbox) or with OCR text ≥ 12 chars.
 - `POST /api/ai/meme {text}` → `{ harmful: boolean; category: 'hate'|'self_harm'|'bullying'|'sexual'|'none'; reason: string }`
 - Harmful → re-blur with the label "Meme Shield · OCR + Local LLM: Caught" and the comparison chip "Keyword filter: Missed" (only when a keyword check on the same text found nothing, so the chip is true). Alert `high`/`meme`.
@@ -893,7 +932,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [ ] **Steps 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5:** Commit: `feat: pre-send anti-doxxing guard`.
 
-**Phase 6 gate:** each Screen 3/5/9 scenario on `redteam.localhost` works end to end; the live evals meet the decision-08 targets; Reality Lens and Meme Shield are either done or explicitly cut.
+**Phase 6 gate:** each Screen 3/5/9 scenario on `redteam.localhost` works end to end; the live evals meet the decision-09 targets; Reality Lens and Meme Shield are either done or explicitly cut.
 
 ---
 
@@ -914,7 +953,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 **Files:** Create `scripts/check-offline.mjs`. Test: it is the test.
 
-- Scans `apps/extension/dist`, `apps/dashboard/.next/static` and `apps/backend/src/sandbox` for `https?://` URLs that aren't localhost / 127.0.0.1 / `*.localhost`, ignoring an allowlist of documentation strings (helpline `findahelpline.com` shown as text, licence URLs). It exits 1 with a list.
+- Scans `apps/extension/dist`, `apps/dashboard/.next/static` and `apps/sandbox` for `https?://` URLs that aren't localhost / 127.0.0.1 / `*.localhost`, ignoring an allowlist of documentation strings (helpline `findahelpline.com` shown as text, licence URLs). It exits 1 with a list.
 - [ ] Add `npm run check:offline` to the root `test` script. It must pass.
 - [ ] Commit: `test: offline asset audit`.
 
@@ -947,7 +986,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 - [ ] Record the Task 7.4 script with OBS at 1080p. Show Airplane Mode on screen. Add captions for the key claims. Upload where the submission format says (unlisted YouTube or Drive) and link it from the README.
 
-### Task 8.3: Design consistency pass (Lane B, from 10 Dec)
+### Task 8.3: Design consistency pass (Lane B)
 
 - [ ] Update the designs and UI so that:
   - the Kid card says "Instagram 30m"
@@ -967,7 +1006,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 Only after Round 1 is submitted, in this order (D8, D10, product overview):
 
-1. **Safety Arcade** (Turbo Shield, Photo Clue Detective, Trust Trap Simulator — Easy Mode) + `ENABLE_ARCADE = true` path (Play Mini-Game +10 min from `blocked.html`). See [02-arcade-implementation-plan.md](02-arcade-implementation-plan.md).
+1. **Safety Arcade** (Lane B; decision 08, [plan 02](02-arcade-implementation-plan.md)): A1 shell + backend and A2 Turbo Shield on 18 Dec; A3 Photo Clue Detective and A4 Trust Trap Simulator only if A1–A2 are solid. Round 2 allows new ideas, so the arcade is a finale addition. The `enableArcade` path (Play Mini-Game +10 min) uses `POST /api/permissions` with reason `arcade`. Content banks (`waves.json` etc.) and sprites are non-code and can be drafted any time.
 2. **Dual-process watchdog** for the backend (D10 stretch).
 3. **Pitch deck**, including the Scalability slide and the measured numbers from `findings/03`.
 4. On the finale day (8 h): polish, rehearse, and fix judge feedback from Round 1. No new features after 13:00.
@@ -995,7 +1034,8 @@ Firefox and Brave; macOS, Android and iOS; a Windows agent UI (screen 13); Tab-a
 | D22 (claim wording, egress counter) | 1.5, 2.6, Global Constraints |
 | D23 (no DevTools policy, offline assets, offscreen recreation) | 2.1, 3.1, 7.2 |
 | D24, D29 (Ollama warm, OpenAI-style endpoint) | 1.7, 1.5 resetDemo |
-| D30–D35 (lanes, PIN for graceful-pause, testing, workflow, hardware, versions) | Timeline, 1.6, 3.1, Global Constraints, Phase 0 |
+| D30–D35 (lanes, PIN for graceful-pause, testing, workflow, hardware, versions) | Team workflow, Timeline, 1.6, 3.1, Global Constraints, Phase 0 |
+| D36–D41 (Safety Arcade) | Phase 9, [plan 02](02-arcade-implementation-plan.md) |
 | D25–D28 (timeline, repo, submission prep) | Timeline, Phase 8 |
 | D11 (benchmark gate) | Phase 0 |
 

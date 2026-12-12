@@ -112,7 +112,7 @@ export interface TrustChatNode {
 
 ## 3. Additive SQLite Schema (`apps/backend/src/db.ts`)
 
-Additive only — zero changes to Phase 1 tables (`policy`, `alerts`, `ledger`, `timers`):
+Additive only — zero changes to Phase 1 tables (`kv`, `alerts`, `ledger`, `permissions`, `usage`, `pin`):
 
 ```sql
 CREATE TABLE IF NOT EXISTS arcade_profile (
@@ -142,17 +142,18 @@ CREATE TABLE IF NOT EXISTS arcade_runs (
 ## 4. REST & WebSocket Sync
 
 - `GET /api/arcade/profile` → returns `ArcadeProfile` (auto-seeds row `id = 1` if missing).
-- `POST /api/arcade/result` → validates `GameResultPayload` with Zod, inserts into `arcade_runs`, updates `arcade_profile` (`shield_coins`, `literacy_score`, `current_streak`, `badges`), and broadcasts `{ type: 'ARCADE_UPDATED', payload: ArcadeProfile }` over `@fastify/websocket` so the Parent Dashboard updates live (`< 1s`).
+- `POST /api/arcade/result` → validates `GameResultPayload` with Zod, inserts into `arcade_runs`, updates `arcade_profile` (`shield_coins`, `literacy_score`, `current_streak`, `badges`), and broadcasts `{ type: 'arcade', profile: ArcadeProfile }` over `@fastify/websocket` (added to `ServerMsg` in `packages/shared/src/messages.ts` by a contract PR, per the team workflow in [plan 01](01-implementation-plan.md#team-workflow-read-before-every-task)) so the Parent Dashboard updates live (`< 1s`).
 - `POST /api/arcade/unlock` → unlocks/equips a vehicle (`neon-hover-bike` = 60, `cyber-drone` = 150) if `shield_coins` is sufficient.
 - **Audio & Autoplay:** Use synthesized Web Audio API tones (zero `.mp3` files); initialize/resume `AudioContext` on the **Play** button click.
 - **Judge Demo Mode:** Shortens Turbo Shield timer from `60s` to `20s` with a `2x` coin multiplier.
-- **Play-to-Earn Hook:** Only when `ENABLE_ARCADE === true` and `accuracyPct >= 70`, the client may surface a `+10m` bonus button that calls the existing Ask-Permission endpoint.
+- **Play-to-Earn Hook:** Only when `ENABLE_ARCADE === true` and `accuracyPct >= 70`, the client may surface a `+10m` bonus button that calls `POST /api/permissions` with `{ domain: 'instagram.com', reason: 'arcade' }`; the parent still approves it in the Control Room.
 
 ---
 
 ## 5. Phased Build Plan & Cut-Line
 
 - **Strict Cut-Line:** Core safety deliverables (Screens 1–8, Round 1 on **2026-12-17**) are never put at risk. Arcade work lives on `feat/safety-arcade` after core gates are green.
+- **Schedule (plan 01, Phase 9):** A1–A2 on 18 Dec; A3–A4 during the finale only if A1–A2 are solid. `/arcade` is a child-facing route and is **not** behind the parent PIN.
 - **Lane Alignment (D30):** Dishant (Lane B) owns `packages/shared/src/arcade.ts`, `apps/backend/src/routes/arcade.ts`, and `apps/dashboard/app/arcade/*`; Lokesh (Lane A) reviews offline CSP/extension link and runs Airplane Mode smoke checks.
 
 1. **Phase A1 — Shared Shell & Backend:** `arcade.ts` schemas, SQLite tables, `/api/arcade/*` routes, `/arcade` hub, local `Plus Jakarta Sans` + Web Audio/SFX helper.

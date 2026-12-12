@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.next/
+*.db
+*.db-*
+.env*
+apps/extension/vendor/
+apps/extension/*.pem
+CLAUDE.local.md
+.claude/settings.local.json
+coverage/
