@@ -388,16 +388,20 @@ test('schedule and timer days are optional (D43)', () => {
   - `applyPatch(db, patch: PolicyPatch): PolicyConfig`. Validates the merged result; bumps `version`; sets `updatedAt`.
   - `addGrant(db, g: Grant): PolicyConfig`
 
-- [ ] **Step 1: Write failing tests:** use an in-memory db (`':memory:'`).
+- [x] **Step 1: Write failing tests:** use an in-memory db (`':memory:'`). 13 tests, including the five listed plus: seed leaves alerts/usage/permissions empty and writes the genesis ledger row; `isSeeded`; the PIN is stored as a salted scrypt hash; `applyPreset` can't mutate the frozen `PRESETS`; `applyPatch` normalizes domains; `applyPatch` can't switch the arcade on; versions only ever rise.
   - `seed → getPolicy().preset === 'kid' && version === 1`
   - `applyPreset('senior') → version 2, guards.imageShield === false`
   - `applyPatch({ shortsHider: false }) keeps every other field unchanged`
   - `applyPatch with an invalid domain ('not a domain') throws ZodError and leaves version unchanged`
   - `addGrant pushes a grant and bumps version`
-- [ ] **Step 2:** Run `npm test -w apps/backend`. Expected: FAIL.
-- [ ] **Step 3:** Implement with `node:sqlite` `DatabaseSync`. Store the policy as JSON in `kv['policy']`. Each mutation runs in a transaction.
-- [ ] **Step 4:** Run the tests. Expected: PASS.
-- [ ] **Step 5:** Commit: `feat(backend): sqlite store, seed and policy mutations`.
+- [x] **Step 2:** Run `npm test -w apps/backend`. Expected: FAIL. (Got: FAIL, modules missing.)
+- [x] **Step 3:** Implement with `node:sqlite` `DatabaseSync`. Store the policy as JSON in `kv['policy']`. Each mutation runs in a transaction (`tx()` in `db.ts`, `BEGIN IMMEDIATE`).
+- [x] **Step 4:** Run the tests. Expected: PASS. (13/13 on 12 Dec; shared still 33/33, lint clean.)
+- [x] **Step 5:** Commit: `feat(backend): sqlite store, seed and policy mutations`.
+
+**Added beyond the listed files,** because `seed` needs them and Tasks 1.3/1.4 would otherwise duplicate the logic: `src/canonical.ts` (`canonicalJson`, `GENESIS_PREV_HASH`, `ledgerHash` using Task 1.3's exact formula, so the genesis row is already chain-valid) and `src/pin.ts` (`hashPin`/`verifyPin`, scrypt + 16-byte salt, Task 1.4's scheme). Task 1.3's `appendLedger` and 1.4's `auth.ts` import these rather than re-implementing them. `writePolicy` and `isSeeded` are also exported (1.5's `resetDemo` and 1.6's startup seed need them).
+
+**Note on `enableArcade`:** the plan's `PolicyPatch` omits it, but the merged contract's `policyPatchSchema` includes it. `applyPatch` drops the field, so no patch or Rule Bar sentence can switch the arcade on (D8). Flagged to Lane A as a contract question.
 
 ### Task 1.3: Hash-chained ledger and alerts
 
