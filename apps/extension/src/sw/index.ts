@@ -1,10 +1,10 @@
-import { alertInputSchema, domainSchema, permissionReasonSchema, type ClientMsg, type ServerMsg } from '@shieldarc/shared';
+import { alertInputSchema, domainSchema, matchesDomain, permissionReasonSchema, type ClientMsg, type ServerMsg } from '@shieldarc/shared';
 import { z } from 'zod';
 import { flushQueue, queueAlert, type Transport } from './alertQueue';
 import { applyPolicy } from './applyPolicy';
 import { ensureOffscreen } from './offscreenManager';
 import { getCachedPolicy, onServerPolicy } from './policyCache';
-import { resetLocal, status, tick, type UsageCtx } from './usage';
+import { resetLocal, status, tick, type TimerStatus, type UsageCtx } from './usage';
 
 const transport: Transport = {
   async connected() { return (await chrome.storage.session.get('connected')).connected === true; },
@@ -29,6 +29,17 @@ async function usageCtx(): Promise<UsageCtx> {
   };
 }
 const tickSchema = z.object({ host: z.string().max(253), visible: z.boolean() });
+
+/** Time's up is enforced here, not in the page: every tab on that site moves to the block page (DOM can't undo it). */
+async function enforceTimeUp(s: TimerStatus | null) {
+  if (!s?.timeUp || !s.domain) return;
+  const ext = chrome.runtime.getURL('blocked.html');
+  for (const t of await chrome.tabs.query({})) {
+    if (!t.id || !t.url || !/^https?:/.test(t.url)) continue;
+    if (!matchesDomain(new URL(t.url).hostname, s.domain)) continue;
+    void chrome.tabs.update(t.id, { url: `${ext}?d=${s.domain}&why=timeup#${t.url}` });
+  }
+}
 
 async function onServer(msg: ServerMsg) {
   if (msg.type === 'policy') {
@@ -83,13 +94,13 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
     case 'sa:tick': {
       const r = tickSchema.safeParse(m);
       if (!r.success) { respond(null); return; }
-      void usageCtx().then((c) => tick(r.data, new Date(), c)).then(respond);
+      void usageCtx().then((c) => tick(r.data, new Date(), c)).then((s) => { respond(s); void enforceTimeUp(s); });
       return true;
     }
     case 'sa:timerStatus': {
       const r = tickSchema.pick({ host: true }).safeParse(m);
       if (!r.success) { respond(null); return; }
-      void usageCtx().then((c) => status(r.data.host, new Date(), c)).then(respond);
+      void usageCtx().then((c) => status(r.data.host, new Date(), c)).then((s) => { respond(s); void enforceTimeUp(s); });
       return true;
     }
     case 'sa:isConnected':

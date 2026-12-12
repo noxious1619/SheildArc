@@ -660,14 +660,16 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ### Task 2.4: Instagram timer and Ask-Permission loop
 
-**Files:** Create `src/sw/usage.ts`, `src/content/timerOverlay.ts`. Test: `test/usage.test.ts`
+**Files:** Create `src/sw/usage.ts`, `src/content/timerOverlay.ts` (countdown pill only). Test: `test/usage.test.ts`
+
+**Changed after the security review (12 Dec):** time's up is enforced by the **service worker**, not a DOM overlay a child could delete in DevTools. When a tick or status says time's up, the SW moves every tab on that site to `blocked.html?why=timeup` (`chrome.tabs.update`); the block page's Ask Parent flow then returns the tab after approval. Ticks count while the tab is visible, focused or not.
 
 **Interfaces:**
-- Content script on every timed domain (registered dynamically via `chrome.scripting.registerContentScripts` from `p.timers`): while `document.visibilityState === 'visible'` and the window is focused, it sends `sa:tick {domain}` every 5 s. It shows a top-right countdown pill and a full-screen "Time's up" overlay when the SW says so.
-- `tick({host, visible}, now, ctx)` (was `addUsage`): +5 s to `storage.local['usage'][dateKey(now)][domain]`; ticks for the same domain under 4 s apart count once (two visible tabs). Sends `usage` with **today's running total** (if lost offline, the next tick carries it). `status(host)` is the read-only version the overlay polls every 1 s while waiting. When usage crosses the limit it calls `applyPolicy` and messages the tab to show the overlay; the next navigation hits the DNR redirect.
+- Content script on every timed domain (registered dynamically via `chrome.scripting.registerContentScripts` from `p.timers`): while `document.visibilityState === 'visible'` and the window is focused, it sends `sa:tick {domain}` every 5 s. It shows a top-right countdown pill.
+- `tick({host, visible}, now, ctx)` (was `addUsage`): +5 s to `storage.local['usage'][dateKey(now)][domain]`; ticks for the same domain under 4 s apart count once (two visible tabs). Sends `usage` with **today's running total** (if lost offline, the next tick carries it). `status(host)` is the read-only version the overlay polls every 1 s while waiting. When usage crosses the limit it calls `applyPolicy` (new navigations hit the DNR redirect) and moves open tabs on that site to the block page.
 - The usage key is the date and only today's key is kept, so a new day starts at 0. `demoReset` from the backend clears usage and the alert queue (`resetLocal`). Server messages are processed strictly in order.
 - **Offline demo:** the timer counts real `instagram.com`. With no internet, add a timer for `social-feed.localhost` from the dashboard (the domain schema accepts it); the smoke test does exactly that.
-- The overlay's **Ask Parent for +10m** sends `askPermission`. `permissionDecision` approved → the grant arrives in the policy → rules rebuild → the overlay is removed and a toast says "+10 min approved".
+- The block page's **Ask Parent** sends `askPermission`. `permissionDecision` approved → the grant arrives in the policy → rules rebuild → the tab returns to the site.
 
 - [x] **Step 1: Failing tests:**
   - `usage persists across SW restart` (re-import the module, same storage)
@@ -675,7 +677,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - `crossing limit triggers applyPolicy exactly once`
   - `ticks from a hidden tab are ignored`
 - [x] **Steps 2–4:** FAIL → implement → PASS.
-- [x] **Step 5: Smoke check** in `npm run smoke -w apps/extension` (29/29 on 12 Dec), Judge mode, timer on `social-feed.localhost`: pill visible, overlay at 30.3 s, `usage` total 30 s sent, next navigation → `why=timeup`, overlay Ask → `askPermission`, approval + grant → overlay gone in 111 ms, "+10 min approved" toast, pill shows 0:20 (judge grant). *Redo with real Instagram + the real backend + PIN approval once 1.2–1.5 land.*
+- [x] **Step 5: Smoke check** in `npm run smoke -w apps/extension` (28/28 on 12 Dec), Judge mode, timer on `social-feed.localhost`: pill visible; at 30.1 s the SW moves the open tab to `why=timeup`; `usage` total 30 s sent; new navigations redirected; Ask on the block page → `askPermission`; approval + grant → tab back on the site in 0.9 s. *Redo with real Instagram + the real backend + PIN approval once 1.2–1.5 land.*
 - [x] **Step 6:** Commit: `feat(ext): instagram timer and ask-permission round trip`.
 
 ### Task 2.5: YouTube Shorts hider
