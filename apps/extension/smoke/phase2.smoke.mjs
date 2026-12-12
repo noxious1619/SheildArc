@@ -2,6 +2,7 @@
 // Usage: npm run build -w apps/extension && npm run smoke -w apps/extension
 // Needs a Chromium that still accepts --load-extension (branded Chrome doesn't): Playwright's, via CHROMIUM_PATH
 // or `npx playwright-core install chromium`. Stop the real backend first (this binds port 4000).
+import { createServer } from 'node:http';
 import { chromium } from 'playwright-core';
 import { WebSocketServer } from 'ws';
 import { mkdtempSync } from 'node:fs';
@@ -97,15 +98,17 @@ check('page shows waiting', (await page.textContent('#statusText')).includes('Wa
 const tA = Date.now();
 broadcast({ type: 'permissionDecision', id: 'p1', approved: true, extraMin: 10, domain: 'tiktok.com' });
 const today = new Date(); const dk = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-setPolicy((p) => p.grants.push({ domain: 'tiktok.com', extraMin: 10, dateKey: dk }));
+// The fake backend stamps a short expiry (the real one uses now + grantSeconds); nothing deletes the grant later.
+setPolicy((p) => p.grants.push({ domain: 'tiktok.com', extraMin: 10, dateKey: dk, expiresAt: new Date(Date.now() + 6000).toISOString() }));
 await page.waitForURL((u) => !u.href.startsWith('chrome-extension://'), { timeout: 8000 }).catch(() => {});
 check('approval leaves the block page for tiktok (site may redirect further)', page.url().startsWith('https://www.tiktok.com/'), `${page.url()} in ${Date.now() - tA} ms`);
 
-// Remove grant, unblock live: within 2 s tiktok opens
-setPolicy((p) => { p.grants = []; });
-await sleep(700);
+// The grant lapses on its own (no policy push): the open tab goes back to the block page, new visits are blocked
+const versionBefore = policy.version;
+await page.waitForURL((u) => u.href.startsWith(`chrome-extension://${extId}/blocked.html`), { timeout: 10000 }).catch(() => {});
+check('grant lapses without the backend: open tiktok tab moved back to the block page', blockedUrl() && policy.version === versionBefore, page.url().slice(0, 90));
 await page.goto('https://tiktok.com/').catch(() => {});
-check('re-blocked after grant removed', blockedUrl());
+check('re-blocked after the grant expired', blockedUrl());
 const tU = Date.now();
 setPolicy((p) => { p.blockedDomains[0].enabled = false; });
 const hasTiktokRule = () => sw.evaluate(async () => (await chrome.declarativeNetRequest.getDynamicRules()).some((r) => r.action.redirect?.regexSubstitution?.includes('d=tiktok.com&')));
@@ -115,6 +118,22 @@ await page.goto('https://www.tiktok.com/', { waitUntil: 'commit' }).catch((e) =>
 log('after unblock url', page.url());
 const opened = !blockedUrl();
 check('unblock applies within 2 s', opened && ruleMs < 2000, `DNR rule removed ${ruleMs} ms after the policy push; navigation then opened tiktok`);
+
+// Bedtime in real Chrome: the catch-all rule (with 127.0.0.1 in excludedRequestDomains) is accepted, site blocks survive,
+// localhost stays reachable, other sites go to the bedtime page
+setPolicy((p) => { p.bedtime = { enabled: true, start: '00:00', end: '00:00', days }; });
+await sleep(700);
+const dyn = await sw.evaluate(async () => (await chrome.declarativeNetRequest.getDynamicRules()).map((r) => r.action.redirect?.regexSubstitution ?? r.action.type));
+check('bedtime rule accepted by Chrome alongside site blocks', dyn.some((x) => x.includes('why=bedtime')) && dyn.some((x) => x.includes('d=discord.com&')), JSON.stringify(dyn.map((x) => x.split('?')[1])));
+await page.goto('https://example.com/').catch(() => {});
+check('bedtime → example.com on the bedtime page', page.url().includes('why=bedtime'), page.url().slice(0, 90));
+// A throwaway local page (not :4000: Chrome's pooled keep-alive socket would stall closing the fake backend below)
+const local = createServer((_q, res) => res.end('local ok')).listen(4100, '127.0.0.1');
+await page.goto('http://127.0.0.1:4100/').catch(() => {});
+check('bedtime leaves 127.0.0.1 (backend/dashboard) alone', page.url().startsWith('http://127.0.0.1:4100/') && (await page.textContent('body')) === 'local ok');
+local.closeAllConnections(); local.close();
+setPolicy((p) => { p.bedtime.enabled = false; });
+await sleep(700);
 
 // Fail closed: backend down → cached policy still enforced (discord stays blocked)
 for (const c of clients) c.terminate();

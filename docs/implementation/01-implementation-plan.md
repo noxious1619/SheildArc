@@ -631,7 +631,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 **Interfaces:**
 - `buildRules(p: PolicyConfig, state: { now: Date; usage: Record<string, number>; judge: boolean }, extOrigin: string): DnrRule[]`. A pure function. Rule IDs are 1..N, regenerated every time. Redirects use `regexFilter` + `regexSubstitution` → `<ext>/blocked.html?d=<domain>&why=<why>#<original URL>`, so the block page can return to the exact page after approval.
-  - **A grant for today lifts any block on that domain** (blocked, scheduled or timer) until the granted time is used; during bedtime it adds a higher-priority `allow` rule. Otherwise an approved request would loop back to the block page.
+  - **A grant for today lifts a hard block** (blocked, scheduled) **until its `expiresAt`** (wall clock; usage is only counted on timed domains), and during bedtime adds a higher-priority `allow` rule until then. On a timer it adds `extraMin` to today's limit. The SW rebuilds rules at the next expiry and moves already-open tabs on newly blocked sites to the block page (`redirectFor`). The bedtime catch-all goes in its own `updateDynamicRules` call, so a rejected rule can't drop the site blocks.
   - Judge Demo Mode: limits in minutes become seconds; a grant minute becomes 2 s (10 min → 20 s).
   - Enabled `blockedDomains` → redirect `main_frame` to `blocked.html?d=<domain>&why=blocked`.
   - During bedtime → one rule redirecting every `main_frame` except `localhost`/`127.0.0.1`/`*.localhost` to `blocked.html?why=bedtime`.
@@ -653,7 +653,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - `disabled blockedDomain → no rule`
   - `instagram schedule 21:00–06:00: rule at 22:00, no rule at 12:00`
   - `weekend-only timer on a Wednesday → no timeup rule`
-  - `a grant lifts a hard block until used up`; `a grant during bedtime adds a higher-priority allow rule`; regex rejects `nottiktok.com`, `tiktok.com.evil.io`, `tiktok.com@evil.io`
+  - `a grant lifts a hard block until expiresAt, without any usage`; `… even on a timed domain past its grant (Lock Now + Ask)`; `nextGrantExpiry`; `redirectFor mirrors DNR for open tabs`; `a grant during bedtime adds a higher-priority allow rule`; regex rejects `nottiktok.com`, `tiktok.com.evil.io`, `tiktok.com@evil.io`
 - [x] **Steps 2–4:** FAIL → implement → PASS.
 - [x] **Step 5: Smoke check (D32)** via `npm run smoke -w apps/extension`, 16/16 on 12 Dec: tiktok → block page with the original URL; Ask Parent → `askPermission` reaches the backend → approval + grant → back to tiktok in 0.9 s; unblock → DNR rule gone in 39 ms; backend down → discord still blocked, page shows offline, asks report not sent; backend back → reconnect in ~1.4 s. **Redo against Dishant's real backend once 1.2–1.5 land** (stop the fake: it binds :4000).
 - [x] **Step 6:** Commit: `feat(ext): DNR site blocking, bedtime and block page`.
