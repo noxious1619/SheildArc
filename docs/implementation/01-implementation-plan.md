@@ -234,7 +234,7 @@ export type ClientMsg =
   | { type: 'hello'; client: 'extension' | 'dashboard'; policyVersion: number }
   | { type: 'heartbeat'; at: string; policyVersion: number; dnrRuleCount: number }
   | { type: 'alert'; alert: AlertInput; queuedAt?: string }
-  | { type: 'usage'; domain: string; dateKey: string; seconds: number }
+  | { type: 'usage'; domain: string; dateKey: string; seconds: number }   // today's running total, not a delta (upsert)
   | { type: 'askPermission'; domain: string; reason: PermissionReason; note?: string };
 export type ServerMsg =
   | { type: 'policy'; policy: PolicyConfig }
@@ -242,7 +242,8 @@ export type ServerMsg =
   | { type: 'permissionRequest'; request: PermissionRequest }
   | { type: 'permissionDecision'; id: string; approved: boolean; extraMin: number; domain: string }
   | { type: 'system'; state: SystemState }
-  | { type: 'arcade'; profile: ArcadeProfile };              // added by plan 02 (arcade); replaces its 'ARCADE_UPDATED'
+  | { type: 'arcade'; profile: ArcadeProfile }               // added by plan 02 (arcade); replaces its 'ARCADE_UPDATED'
+  | { type: 'demoReset'; at: string };                       // extension clears local usage + alert queue
 export type PermissionReason = 'homework' | 'ten_mins' | 'finish_message' | 'arcade';
 export interface PermissionRequest { id: string; at: string; domain: string; reason: PermissionReason; note?: string; status: 'pending'|'approved'|'denied' }
 export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefulPauseUntil: string | null;
@@ -462,7 +463,7 @@ test('listAlerts filters by severity and text', ...);
   - `setGracefulPause(minutes)`
   - `setDevMode(on)`
   - `setJudgeDemo(on)`
-  - `resetDemo(db): Promise<{ ms: number }>`: re-seeds the policy, alerts, usage and permissions; appends a ledger entry "Demo reset"; keeps the ledger history; keeps the PIN; calls the injected `warmUp()` from Task 1.7 (a no-op until 1.7 lands).
+  - `resetDemo(db): Promise<{ ms: number }>`: re-seeds the policy, alerts, usage and permissions; appends a ledger entry "Demo reset"; keeps the ledger history; keeps the PIN; calls the injected `warmUp()` from Task 1.7 (a no-op until 1.7 lands). **Policy versions stay increasing across a reset** (new version = old + 1, not 1). The route broadcasts `{type:'demoReset'}` and then the new `policy`.
 - `egress.ts`: `countEgress(url: string)`, `getEgressCount()`. Installed as a wrapper around the backend's global `fetch`; counts only hosts that aren't `127.0.0.1`, `localhost` or `::1`.
 
 - [ ] **Step 1: Failing tests**

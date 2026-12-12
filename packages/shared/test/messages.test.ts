@@ -37,3 +37,7 @@ test('permissionDecision extraMin is capped at 0–240', () => {
   expect(serverMsgSchema.safeParse({ ...base, extraMin: 241 }).success).toBe(false);
   expect(serverMsgSchema.safeParse({ ...base, extraMin: -5 }).success).toBe(false);
 });
+
+test('demoReset is a server message', () => {
+  expect(serverMsgSchema.safeParse({ type: 'demoReset', at: '2026-12-17T10:00:00Z' }).success).toBe(true);
+});
