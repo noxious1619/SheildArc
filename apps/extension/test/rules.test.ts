@@ -15,9 +15,9 @@ test('blocked tiktok.com → redirect rule for tiktok.com and subdomains', () =>
   const [r] = forDomain(rules, 'tiktok.com');
   expect(r).toBeDefined();
   expect(r!.action.redirect!.regexSubstitution).toBe(`${EXT}/blocked.html?d=tiktok.com&why=blocked#\\0`);
-  for (const u of ['https://tiktok.com', 'https://www.tiktok.com/@x', 'http://m.tiktok.com:8080/?a=1']) expect(re(r!).test(u)).toBe(true);
-  for (const u of ['https://nottiktok.com/', 'https://tiktok.com.evil.io/', 'https://tiktok.com@evil.io/', 'https://evil.io/?u=.tiktok.com'])
-    expect(re(r!).test(u)).toBe(false);
+  // Host matching is Chrome's (canonical host incl. subdomains, userinfo, trailing dot); see the smoke test.
+  expect(r!.condition.requestDomains).toEqual(['tiktok.com']);
+  expect(re(r!).test('https://user@www.tiktok.com./x')).toBe(true);
   expect(r!.condition.resourceTypes).toEqual(['main_frame']);
 });
 

@@ -72,6 +72,16 @@ await page.goto('https://www.tiktok.com/@someone?x=1').catch(() => {});
 await page.waitForLoadState('domcontentloaded');
 check('tiktok.com redirected to block page', blockedUrl(), page.url());
 check('block page carries original URL', page.url().endsWith('#https://www.tiktok.com/@someone?x=1'));
+for (const u of ['https://user@www.tiktok.com/', 'https://www.tiktok.com./', 'https://M.TikTok.com/', 'https://www.tiktok.com:443/']) {
+  const p2 = await ctx.newPage();
+  await p2.goto(u, { waitUntil: 'commit' }).catch(() => {});
+  check(`bypass attempt blocked: ${u}`, p2.url().startsWith(`chrome-extension://${extId}/blocked.html`), p2.url());
+  await p2.close();
+}
+const p3 = await ctx.newPage();
+await p3.goto('https://example.com/?u=tiktok.com', { waitUntil: 'commit' }).catch(() => {});
+check('lookalike query string not blocked', p3.url().startsWith('https://example.com/'), p3.url());
+await p3.close();
 await sleep(800);
 check('block page title text', (await page.textContent('#title')) === 'Taking a break from tiktok.com', await page.textContent('#title'));
 check('parent link pill shows connected', (await page.textContent('#linkText')).includes('Parent link'), await page.textContent('#linkText'));

@@ -989,6 +989,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [ ] **Chrome restarted** while locked: no tamper alert; policy and usage are intact (Review Focus #2).
 - [ ] **Wi-Fi off for the whole run:** every scenario passes.
 - [ ] **Clock at 20:59 → 21:01** (change the Windows time): bedtime starts within 1 min.
+- [ ] **Fake backend on :4000** (security review, 12 Dec): today any local process that binds 127.0.0.1:4000 before the backend can push a permissive policy, and the extension accepts it. Before Round 1, at least: the backend signs `policy` messages with a key created at first pairing (the extension stores the public key on first `hello`, TOFU) and the extension rejects unsigned or wrongly-signed policies. Lanes A and B together, contract PR first. If cut, list it as a known limit in the pitch Q&A.
 - [ ] Commit: `docs: resilience drill results`.
 
 ### Task 7.2: Offline asset audit and egress proof
