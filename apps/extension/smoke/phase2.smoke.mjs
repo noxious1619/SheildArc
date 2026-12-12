@@ -184,6 +184,8 @@ await spoofPage.evaluate((pol) => chrome.runtime.sendMessage({ type: 'sa:server'
 await sleep(800);
 const vNow = await sw.evaluate(async () => (await chrome.storage.local.get('policy')).policy?.version);
 check('sa:server from a non-offscreen sender is ignored', vNow !== 999, `cached version ${vNow}`);
+const forged = await spoofPage.evaluate(() => chrome.runtime.sendMessage({ type: 'sa:tick', host: 'social-feed.localhost', visible: true }));
+check("sa:tick for another site's host is refused", forged === null, JSON.stringify(forged));
 await spoofPage.close();
 
 // Fail closed: backend down → cached policy still enforced (discord stays blocked)
