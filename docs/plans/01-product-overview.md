@@ -34,7 +34,7 @@ Each merge should leave a demoable product.
 |---|---|---|---|
 | 1 | `feat/blockers-shield` | Windows agent (registry lockdown, PIN, watchdog). MV3 extension: pre-paint blur + local unblur, Instagram block + countdown, Shorts hider, self-harm search shield, lookalike/phishing banner, site blocker + bedtime | Airplane Mode blur; self-harm search shows the breathing screen; Edge lockdown holds |
 | 2 | `feat/parent-dashboard` | 4 presets, <1s live toggles, tiered alert feed, hash-chained tamper log, screen-time controls, **Reset Demo**, Red-Team test page | Flip a toggle and Chrome changes in <1s; a Red-Team threat triggers a critical alert |
-| 3 | `feat/safety-arcade` | 4 mini-games (Turbo Shield, Glitch Hopper, Feed Patrol, Trap Check Arena), XP, badges, leaderboard, Play-to-Earn screen time | Win a 20s round and +10 min unlocks Instagram |
+| 3 | `feat/safety-arcade` | 3 mini-games (Turbo Shield, Photo Clue Detective, Trust Trap Simulator — Easy Mode 8–12), Shield Coins, badges, Safety Literacy Score, feature-flagged Play-to-Earn | Win a 20s Demo Mode round and +10 min unlocks Instagram |
 | 4 | `feat/demo-extras` | 1–2 AI add-ons, Dev Mode toggle (behind PIN), rehearsal script | 3-min flow: Setup Lock → Red-Team Attack → Airplane Blur → Dashboard Override → Arcade Reward → Reset |
 
 **AI add-ons (pick from):** Meme/coded-visual shield (VLM) · Anti-doxxing pre-send guard · Tab-audio Ear-Guard · AI-Watching-AI chatbot supervisor · Reality Lens (dark patterns) · Study-vs-Distraction YouTube gatekeeper · Natural-language rule setup · Senior scam shield.

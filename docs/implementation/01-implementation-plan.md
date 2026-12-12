@@ -967,7 +967,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 Only after Round 1 is submitted, in this order (D8, D10, product overview):
 
-1. **Trap Check Arena** mini-game + `ENABLE_ARCADE = true` path (Play Mini-Game +10 min from `blocked.html`). Write a separate plan (`docs/implementation/02-arcade.md`) before starting.
+1. **Safety Arcade** (Turbo Shield, Photo Clue Detective, Trust Trap Simulator — Easy Mode) + `ENABLE_ARCADE = true` path (Play Mini-Game +10 min from `blocked.html`). See [02-arcade-implementation-plan.md](02-arcade-implementation-plan.md).
 2. **Dual-process watchdog** for the backend (D10 stretch).
 3. **Pitch deck**, including the Scalability slide and the measured numbers from `findings/03`.
 4. On the finale day (8 h): polish, rehearse, and fix judge feedback from Round 1. No new features after 13:00.
