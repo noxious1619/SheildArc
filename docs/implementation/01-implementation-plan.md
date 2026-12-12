@@ -234,7 +234,7 @@ export type ClientMsg =
   | { type: 'hello'; client: 'extension' | 'dashboard'; policyVersion: number }
   | { type: 'heartbeat'; at: string; policyVersion: number; dnrRuleCount: number }
   | { type: 'alert'; alert: AlertInput; queuedAt?: string }
-  | { type: 'usage'; domain: string; dateKey: string; seconds: number }
+  | { type: 'usage'; domain: string; dateKey: string; seconds: number }   // today's running total, not a delta (upsert)
   | { type: 'askPermission'; domain: string; reason: PermissionReason; note?: string };
 export type ServerMsg =
   | { type: 'policy'; policy: PolicyConfig }
@@ -242,7 +242,8 @@ export type ServerMsg =
   | { type: 'permissionRequest'; request: PermissionRequest }
   | { type: 'permissionDecision'; id: string; approved: boolean; extraMin: number; domain: string }
   | { type: 'system'; state: SystemState }
-  | { type: 'arcade'; profile: ArcadeProfile };              // added by plan 02 (arcade); replaces its 'ARCADE_UPDATED'
+  | { type: 'arcade'; profile: ArcadeProfile }               // added by plan 02 (arcade); replaces its 'ARCADE_UPDATED'
+  | { type: 'demoReset'; at: string };                       // extension clears local usage + alert queue
 export type PermissionReason = 'homework' | 'ten_mins' | 'finish_message' | 'arcade';
 export interface PermissionRequest { id: string; at: string; domain: string; reason: PermissionReason; note?: string; status: 'pending'|'approved'|'denied' }
 export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefulPauseUntil: string | null;
@@ -314,10 +315,13 @@ export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefu
 - `isBedtime(b: Bedtime | Schedule, now: Date): boolean` (also used for a site's `schedule`; a `Bedtime` with `enabled: false` is never active)
 - `normalizeDomain(input: string): string`: lowercase, strips the scheme, `www.`, path and port
 - `matchesDomain(host: string, domain: string): boolean`: exact or subdomain
-- `lookalikeScore(host: string, brands: string[]): { brand: string; score: number } | null` (Task 4.3 uses it)
-- `policyPatchJsonSchema: object`: JSON Schema of `PolicyPatch` for `response_format`
+- `lookalikeScore(host: string, brands: string[]): { brand: string; score: number } | null`: **added in Task 4.3** (with its tests, via a contract PR), not in 1.1
+- ~~`policyPatchJsonSchema`~~ removed in review: the Rule Bar sends `ruleActionsJsonSchema` instead (D42)
+- `domainSchema`, `dateKeySchema`: every `domain` field in policy **and** messages is normalized (`www.instagram.com` → `instagram.com`) so usage and timers match (review fix)
+- `clonePreset(id)`: `PRESETS` is deep-frozen; apply a preset with `clonePreset` (review fix)
+- Self-harm alerts accept only the fixed texts `SELF_HARM_ALERT_*` / `CHECK_IN_ALERT_*` (schema-enforced, review fix). A schedule with `start === end` means the whole listed day
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // time.test.ts
@@ -355,7 +359,7 @@ test('kid preset has instagram 30m timer and it is not hard-blocked (D4)', () =>
   expect(PRESETS.kid.timers).toContainEqual({ domain: 'instagram.com', dailyLimitMin: 30 });
   expect(PRESETS.kid.blockedDomains.find(d => d.domain === 'instagram.com')?.enabled ?? false).toBe(false);
 });
-test('policyPatchJsonSchema is a JSON Schema object', () => expect(policyPatchJsonSchema).toHaveProperty('type', 'object'));
+test('presets are deep-frozen; clonePreset is independent', ...);
 test('schedule and timer days are optional (D43)', () => {
   expect(policyConfigSchema.safeParse({ ...PRESETS.kid, version: 1, updatedAt: 'x',
     timers: [{ domain: 'instagram.com', dailyLimitMin: 45, days: [0, 6] }],
@@ -363,10 +367,10 @@ test('schedule and timer days are optional (D43)', () => {
 });
 ```
 
-- [ ] **Step 2:** Run `npm test -w packages/shared`. Expected: FAIL (modules missing).
-- [ ] **Step 3:** Implement. Use zod for the schemas and `zod-to-json-schema` (or zod's built-in `toJSONSchema` if the installed version has it; check Context7) for `policyPatchJsonSchema`. Root scripts: `"test": "npm test --workspaces --if-present"`.
-- [ ] **Step 4:** Run `npm test -w packages/shared`. Expected: PASS.
-- [ ] **Step 5:** Commit: `chore: scaffold workspaces and shared policy types`.
+- [x] **Step 2:** Run `npm test -w packages/shared`. Expected: FAIL (modules missing).
+- [x] **Step 3:** Implement. zod 4 schemas; JSON Schema via the built-in `z.toJSONSchema` (strip `$schema`). Root `"test"` runs every workspace, then `check-offline.mjs`.
+- [x] **Step 4:** Run `npm test -w packages/shared`. Expected: PASS.
+- [x] **Step 5:** Commit: `chore: scaffold workspaces and shared policy types`.
 
 ### Task 1.2: Database, seed, policy store
 
@@ -403,7 +407,7 @@ test('schedule and timer days are optional (D43)', () => {
 - `appendLedger(db, entry: { kind: string; summary: string; data?: unknown }): LedgerEntry`, where `LedgerEntry = { seq, at, kind, summary, data, prevHash, hash }` and `hash = sha256(prevHash + '|' + seq + '|' + at + '|' + kind + '|' + summary + '|' + canonicalJson(data))`. The genesis `prevHash` is 64 zeros.
 - `verifyLedger(db): { ok: true; count: number } | { ok: false; brokenAt: number }`
 - `exportLedger(db): LedgerEntry[]`
-- `addAlert(db, a: AlertInput): Alert`. For `source: 'selfharm'` the store overwrites `detail` with the fixed privacy text, so a buggy caller can't leak the query. Severity `critical` or `high` also appends a ledger entry. Every `tamper`, `pin`, `policy` and `system` alert is ledgered regardless of severity.
+- `addAlert(db, a: AlertInput): Alert`. Validates with `alertInputSchema`, which only allows the fixed `SELF_HARM_ALERT_*` / `CHECK_IN_ALERT_*` texts for `source: 'selfharm'`, so a buggy caller can't leak the query. Apply presets with `clonePreset` (never mutate `PRESETS`). Severity `critical` or `high` also appends a ledger entry. Every `tamper`, `pin`, `policy` and `system` alert is ledgered regardless of severity.
 - `listAlerts(db, f: { severity?: Severity; source?: AlertSource; q?: string; limit?: number }): Alert[]`, newest first.
 
 - [ ] **Step 1: Write failing tests**
@@ -414,9 +418,8 @@ test('editing a row breaks the chain at that seq', () => {
   db.prepare("UPDATE ledger SET summary='edited' WHERE seq=2").run();
   expect(verifyLedger(db)).toEqual({ ok: false, brokenAt: 2 });
 });
-test('selfharm alert detail is always the fixed privacy text', () => {
-  const a = addAlert(db, { severity: 'critical', source: 'selfharm', title: 'Crisis support shown', detail: 'how to ...' });
-  expect(a.detail).toBe('A search matched crisis terms. Search words are not recorded.');
+test('selfharm alert with free text is rejected by the shared schema', () => {
+  expect(() => addAlert(db, { severity: 'critical', source: 'selfharm', title: 'Crisis support shown', detail: 'how to ...' })).toThrow();
 });
 test('listAlerts filters by severity and text', ...);
 ```
@@ -460,7 +463,7 @@ test('listAlerts filters by severity and text', ...);
   - `setGracefulPause(minutes)`
   - `setDevMode(on)`
   - `setJudgeDemo(on)`
-  - `resetDemo(db): Promise<{ ms: number }>`: re-seeds the policy, alerts, usage and permissions; appends a ledger entry "Demo reset"; keeps the ledger history; keeps the PIN; calls the injected `warmUp()` from Task 1.7 (a no-op until 1.7 lands).
+  - `resetDemo(db): Promise<{ ms: number }>`: re-seeds the policy, alerts, usage and permissions; appends a ledger entry "Demo reset"; keeps the ledger history; keeps the PIN; calls the injected `warmUp()` from Task 1.7 (a no-op until 1.7 lands). **Policy versions stay increasing across a reset** (new version = old + 1, not 1). The route broadcasts `{type:'demoReset'}` and then the new `policy`.
 - `egress.ts`: `countEgress(url: string)`, `getEgressCount()`. Installed as a wrapper around the backend's global `fetch`; counts only hosts that aren't `127.0.0.1`, `localhost` or `::1`.
 
 - [ ] **Step 1: Failing tests**
@@ -986,6 +989,8 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [ ] Commit: `docs: resilience drill results`.
 
 ### Task 7.2: Offline asset audit and egress proof
+
+*Script written early (with PR #1) and already part of `npm test`; this task tunes its host allowlist on the first real builds.*
 
 **Files:** Create `scripts/check-offline.mjs`. Test: it is the test.
 
