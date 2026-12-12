@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "ShieldArc",
+  "version": "0.1.0",
+  "description": "On-device AI family safety shield. Zero content uploaded.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAjXbU33NQSr1hIg0Z7H3dyOJt8fPD94zAHEo4HBBEcB7xc/BXXYNTOkKBGMH23i+B4MFqSJb5j6PKY91CkzY5+EcE06IrEdamU93Q94ZxDQJu+PjZGpLvEOBcxqP50J91PBBZAm+TtBoqsgwE/dEfH4GZYwLeU5Rd7rYJ+a4Ilpk+465TroCw7Fb9sXG2Qv4wiJfpuEmPIMlSSo3FN45gn+dNNoJHStWAwqVK6Ogdm0MQLXl6nDIbqCWapgkaF5FgQaKJgK+T0sIQyth5nLgpbqJvvcZb7uKuj9ll7u3d89iU65b0HTU34hY8vFFP5VYq3ExNdXrhHXuZnfk8y9GpowIDAQAB",
+  "minimum_chrome_version": "121",
+  "background": { "service_worker": "sw.js", "type": "module" },
+  "permissions": ["storage", "declarativeNetRequest", "offscreen", "alarms", "tabs", "scripting"],
+  "host_permissions": ["<all_urls>"],
+  "web_accessible_resources": [
+    { "resources": ["blocked.html", "blocked.js", "blocked.css", "fonts/*"], "matches": ["<all_urls>"] }
+  ],
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" }
+}

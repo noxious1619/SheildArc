@@ -1,0 +1,129 @@
+// Extension smoke test (D32 manual check, automated): real Chromium + built extension + a fake backend on 127.0.0.1:4000.
+// Usage: npm run build -w apps/extension && npm run smoke -w apps/extension
+// Needs a Chromium that still accepts --load-extension (branded Chrome doesn't): Playwright's, via CHROMIUM_PATH
+// or `npx playwright-core install chromium`. Stop the real backend first (this binds port 4000).
+import { chromium } from 'playwright-core';
+import { WebSocketServer } from 'ws';
+import { mkdtempSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { existsSync, readdirSync } from 'node:fs';
+const EXT = fileURLToPath(new URL('../dist', import.meta.url));
+const pwDir = join(process.env.LOCALAPPDATA ?? join(process.env.HOME ?? '', '.cache'), 'ms-playwright');
+const EXE = process.env.CHROMIUM_PATH ?? (existsSync(pwDir) ? readdirSync(pwDir).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()
+  .map((d) => join(pwDir, d, 'chrome-win64', 'chrome.exe')).find(existsSync) : undefined);
+if (!EXE) { console.error('No Chromium found. Set CHROMIUM_PATH or run: npx playwright-core install chromium'); process.exit(2); }
+const SHOT = join(tmpdir(), 'shieldarc-blocked.png');
+const log = (...a) => console.log(`[${(performance.now() / 1000).toFixed(1)}s]`, ...a);
+const days = [0, 1, 2, 3, 4, 5, 6];
+let policy = {
+  version: 1, updatedAt: new Date().toISOString(), preset: 'kid',
+  guards: { imageShield: true, selfHarmShield: true, lookalikeShield: true, chatbotSupervisor: true, realityLens: false, antiDoxxing: true },
+  sensitivity: 'strict', lookalikeStrict: false, shortsHider: true,
+  blockedDomains: [{ domain: 'tiktok.com', category: 'social', enabled: true }, { domain: 'discord.com', category: 'chat', enabled: true }],
+  timers: [{ domain: 'instagram.com', dailyLimitMin: 30 }],
+  bedtime: { enabled: false, start: '21:00', end: '07:00', days }, grants: [], enableArcade: false,
+};
+const system = { judgeDemoMode: false, devMode: false, gracefulPauseUntil: null, extensionOnline: true, aiEngineOnline: true, policyLocked: false, egressCount: 0 };
+const seen = { hello: 0, heartbeat: [], ask: [] };
+let wss;
+const clients = new Set();
+const broadcast = (m) => { for (const c of clients) c.send(JSON.stringify(m)); };
+function startServer() {
+  wss = new WebSocketServer({ host: '127.0.0.1', port: 4000, path: '/ws' });
+  wss.on('connection', (ws) => {
+    clients.add(ws); ws.on('close', () => clients.delete(ws));
+    ws.on('message', (buf) => {
+      const m = JSON.parse(buf);
+      if (m.type === 'hello') { seen.hello++; log('hello', JSON.stringify(m)); ws.send(JSON.stringify({ type: 'policy', policy })); ws.send(JSON.stringify({ type: 'system', state: system })); }
+      if (m.type === 'heartbeat') { seen.heartbeat.push(Date.now()); log('heartbeat', JSON.stringify(m)); }
+      if (m.type === 'askPermission') { seen.ask.push(m); log('askPermission', JSON.stringify(m)); }
+    });
+  });
+}
+const setPolicy = (fn) => { fn(policy); policy.version++; policy.updatedAt = new Date().toISOString(); broadcast({ type: 'policy', policy }); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (name, ok, extra = '') => { results.push([ok ? 'PASS' : 'FAIL', name, extra]); log(ok ? 'PASS' : 'FAIL', name, extra); };
+
+startServer();
+const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'sa-')), {
+  executablePath: EXE, headless: true,
+  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+});
+let [sw] = ctx.serviceWorkers();
+sw ??= await ctx.waitForEvent('serviceworker', { timeout: 15000 });
+const extId = new URL(sw.url()).host;
+log('extension id', extId);
+check('fixed extension id from manifest key', extId === 'bbdcakcggjcjgnaibpnoolnejfeiiedd', extId);
+
+const t0 = Date.now();
+while (!seen.hello && Date.now() - t0 < 15000) await sleep(200);
+check('offscreen socket sends hello', seen.hello > 0, `${Date.now() - t0} ms after load`);
+await sleep(21000);
+const hb = seen.heartbeat;
+check('heartbeat every ~10 s', hb.length >= 2 && Math.abs(hb[1] - hb[0] - 10000) < 1500, `${hb.length} beats, gap ${hb[1] - hb[0]} ms`);
+
+const page = await ctx.newPage();
+const blockedUrl = () => page.url().startsWith(`chrome-extension://${extId}/blocked.html`);
+await page.goto('https://www.tiktok.com/@someone?x=1').catch(() => {});
+await page.waitForLoadState('domcontentloaded');
+check('tiktok.com redirected to block page', blockedUrl(), page.url());
+check('block page carries original URL', page.url().endsWith('#https://www.tiktok.com/@someone?x=1'));
+await sleep(800);
+check('block page title text', (await page.textContent('#title')) === 'Taking a break from tiktok.com', await page.textContent('#title'));
+check('parent link pill shows connected', (await page.textContent('#linkText')).includes('Parent link'), await page.textContent('#linkText'));
+await page.screenshot({ path: SHOT, fullPage: true });
+
+// Ask permission → approve → grant in policy → back to the original URL
+await page.click('[data-reason="ten_mins"]');
+await page.fill('#note', 'need to check one video');
+await page.click('#ask');
+await sleep(600);
+check('askPermission reached backend', seen.ask.length === 1 && seen.ask[0].reason === 'ten_mins' && seen.ask[0].domain === 'tiktok.com', JSON.stringify(seen.ask[0]));
+check('page shows waiting', (await page.textContent('#statusText')).includes('Waiting'));
+const tA = Date.now();
+broadcast({ type: 'permissionDecision', id: 'p1', approved: true, extraMin: 10, domain: 'tiktok.com' });
+const today = new Date(); const dk = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+setPolicy((p) => p.grants.push({ domain: 'tiktok.com', extraMin: 10, dateKey: dk }));
+await page.waitForURL((u) => !u.href.startsWith('chrome-extension://'), { timeout: 8000 }).catch(() => {});
+check('approval leaves the block page for tiktok (site may redirect further)', page.url().startsWith('https://www.tiktok.com/'), `${page.url()} in ${Date.now() - tA} ms`);
+
+// Remove grant, unblock live: within 2 s tiktok opens
+setPolicy((p) => { p.grants = []; });
+await sleep(700);
+await page.goto('https://tiktok.com/').catch(() => {});
+check('re-blocked after grant removed', blockedUrl());
+const tU = Date.now();
+setPolicy((p) => { p.blockedDomains[0].enabled = false; });
+const hasTiktokRule = () => sw.evaluate(async () => (await chrome.declarativeNetRequest.getDynamicRules()).some((r) => r.action.redirect?.regexSubstitution?.includes('d=tiktok.com&')));
+while (Date.now() - tU < 2000 && (await hasTiktokRule())) await sleep(20);
+const ruleMs = Date.now() - tU;
+await page.goto('https://www.tiktok.com/', { waitUntil: 'commit' }).catch((e) => log('goto error', e.message.split('\n')[0]));
+log('after unblock url', page.url());
+const opened = !blockedUrl();
+check('unblock applies within 2 s', opened && ruleMs < 2000, `DNR rule removed ${ruleMs} ms after the policy push; navigation then opened tiktok`);
+
+// Fail closed: backend down → cached policy still enforced (discord stays blocked)
+for (const c of clients) c.terminate();
+await new Promise((r) => wss.close(r));
+await sleep(1500);
+await page.goto('https://discord.com/').catch(() => {});
+check('backend down → cached policy still blocks discord', blockedUrl());
+await sleep(500);
+check('block page shows offline state', (await page.textContent('#linkText')).includes('Offline'), await page.textContent('#linkText'));
+const r = await page.evaluate(() => chrome.runtime.sendMessage({ type: 'sa:ask', domain: 'discord.com', reason: 'homework' }));
+check('ask while offline reports not sent', r?.sent === false);
+
+// Reconnect: offscreen backoff brings it back
+seen.hello = 0; startServer();
+const tR = Date.now();
+while (!seen.hello && Date.now() - tR < 10000) await sleep(200);
+check('reconnects after backend returns', seen.hello > 0, `${Date.now() - tR} ms`);
+
+await ctx.close(); wss.close();
+const failed = results.filter((x) => x[0] === 'FAIL');
+console.log(`\n${results.length - failed.length}/${results.length} checks passed · screenshot: ${SHOT}`);
+process.exit(failed.length ? 1 : 0);
