@@ -561,48 +561,50 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - permissions `storage`, `declarativeNetRequest`, `offscreen`, `alarms`, `tabs`, `scripting`
   - `host_permissions: ["<all_urls>"]`
   - a fixed `"key"` (generate once; keep the private key out of the repo, commit only the public `key`)
-- `ensureOffscreen(): Promise<void>`: `chrome.offscreen.hasDocument()`, then `createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: 'Local AI + backend socket' })`. Called on `onStartup`, on `onInstalled`, and by alarm `offscreen-check` every 1 min (D23).
-- Offscreen documents only get `chrome.runtime`. So the offscreen doc **relays** over `chrome.runtime` messages, and the SW owns `chrome.storage`. Message names: `sa:server` (offscreen → SW, carries a `ServerMsg`), `sa:send` (SW → offscreen, carries a `ClientMsg`), `sa:status` (`{connected: boolean}`).
+- `ensureOffscreen(): Promise<void>`: `chrome.offscreen.hasDocument()`, then `createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: 'Local AI + backend socket' })`. Called on `onStartup`, on `onInstalled`, on every SW wake, and by the 1-minute alarm `minute-tick` (D23; one alarm also re-runs the rules, see 2.3).
+- Offscreen documents only get `chrome.runtime`. So the offscreen doc **relays** over `chrome.runtime` messages, and the SW owns `chrome.storage`. Message names: `sa:server` (offscreen → SW and extension pages, carries a `ServerMsg`), `sa:send` (SW → offscreen, carries a `ClientMsg`, replies `{sent}`), `sa:status` (`{connected: boolean}`), `sa:meta` / `sa:getMeta` (policy version + DNR rule count for the heartbeat). From content scripts and pages to the SW (validated there with the shared schemas): `sa:alert {alert}`, `sa:ask {domain, reason, note?}` (replies `{sent}`), `sa:isConnected` (replies `{connected}`).
 - `createSocket(url, onMsg, onStatus)`: reconnects with backoff 1 s → 2 s → 5 s (cap). Sends `hello` on open and `heartbeat` every 10 s (D13).
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `sends hello then heartbeat every 10 s, carrying policyVersion and dnrRuleCount` (fake timers)
   - `reconnects after close with 1 s, 2 s, 5 s, 5 s backoff`
   - `drops malformed server messages`
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5: Manual check.** Build, then load `dist/` unpacked. Backend log shows `hello` and a heartbeat every 10 s. Close the offscreen doc via `chrome://inspect` → recreated within 1 min.
-- [ ] **Step 6:** Commit: `feat(ext): MV3 skeleton, offscreen socket relay, heartbeat`.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5: Manual check, automated** as `npm run smoke -w apps/extension` (Playwright's Chromium + built `dist/` + a fake backend on :4000): `hello` 0.2 s after load, heartbeats 10.0 s apart. *(Offscreen recreation after a manual close: still to eyeball once in real Chrome.)*
+- [x] **Step 6:** Commit: `feat(ext): MV3 skeleton, offscreen socket relay, heartbeat`.
 
 ### Task 2.2: Policy cache, fail-closed, alert queue
 
 **Files:** Create `src/sw/policyCache.ts`, `src/sw/alertQueue.ts`. Test: `test/failClosed.test.ts`
 
 **Interfaces:**
-- `getCachedPolicy(): Promise<PolicyConfig>`: from `chrome.storage.local['policy']`, else `PRESETS.kid` (version 0). The extension is never unenforced, even on first install offline.
-- `onServerPolicy(p)`: stores the policy if `p.version >= cached.version`, then calls `applyPolicy(p)` (Task 2.3).
+- `getCachedPolicy(): Promise<PolicyConfig>`: from `chrome.storage.local['policy']` (zod-validated), else `clonePreset('kid')` (version 0). The extension is never unenforced, even on first install offline.
+- `onServerPolicy(p, apply, {fresh})`: stores the policy if `p.version >= cached.version`, then calls `applyPolicy(p)` (Task 2.3). **The first policy after each (re)connect is accepted whatever its version** (`fresh`), so a reset backend DB can't leave the extension stuck on a stale cache; one socket can't reorder messages, so nothing is lost.
 - `queueAlert(a: AlertInput)`: sends now if connected; otherwise appends to `storage.local['alertQueue']` with `queuedAt`; the queue is capped at 200, dropping the oldest `info` first.
 - `flushQueue()`: runs on `sa:status connected`.
 - `aiAvailable(): boolean`: false when disconnected. Content scripts show "Local AI Engine Offline" (D21).
 
-- [ ] **Step 1: Failing tests** (mock `chrome.storage` with an in-memory map):
+- [x] **Step 1: Failing tests** (mock `chrome.storage` with an in-memory map):
   - `no cache → kid preset enforced`
-  - `older server version ignored`
+  - `older server version ignored within a connection`; `first policy after a reconnect wins even if older`
   - `alerts queue while offline and flush in order on reconnect`
   - `queue cap keeps critical alerts`
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5:** Commit: `feat(ext): fail-closed policy cache and alert queue`.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5:** Commit: `feat(ext): fail-closed policy cache and alert queue`.
 
 ### Task 2.3: Site blocking and bedtime with declarativeNetRequest
 
 **Files:** Create `src/sw/rules.ts`, `src/pages/blocked.{html,ts}`. Test: `test/rules.test.ts`
 
 **Interfaces:**
-- `buildRules(p: PolicyConfig, state: { now: Date; usage: Record<string, number>; judge: boolean }): chrome.declarativeNetRequest.Rule[]`. A pure function. Rule IDs are 1..N, regenerated every time.
+- `buildRules(p: PolicyConfig, state: { now: Date; usage: Record<string, number>; judge: boolean }, extOrigin: string): DnrRule[]`. A pure function. Rule IDs are 1..N, regenerated every time. Redirects use `regexFilter` + `regexSubstitution` → `<ext>/blocked.html?d=<domain>&why=<why>#<original URL>`, so the block page can return to the exact page after approval.
+  - **A grant for today lifts any block on that domain** (blocked, scheduled or timer) until the granted time is used; during bedtime it adds a higher-priority `allow` rule. Otherwise an approved request would loop back to the block page.
+  - Judge Demo Mode: limits in minutes become seconds; a grant minute becomes 2 s (10 min → 20 s).
   - Enabled `blockedDomains` → redirect `main_frame` to `blocked.html?d=<domain>&why=blocked`.
   - During bedtime → one rule redirecting every `main_frame` except `localhost`/`127.0.0.1`/`*.localhost` to `blocked.html?why=bedtime`.
   - A timer whose usage ≥ limit + grants → redirect, `why=timeup`. A timer with `days` that don't include today doesn't apply (D43).
   - A blocked domain with a `schedule` is redirected only while `isBedtime(schedule, now)`; `why=scheduled`.
-- `applyPolicy(p)`: `chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: existing, addRules: buildRules(...) })`. Re-run on policy change, on usage crossing a limit, and on alarm `minute-tick` (every 1 min) so bedtime starts on time.
+- `applyPolicy(p)`: `chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: existing, addRules: buildRules(...) })`, serialized. Re-run on policy change, on a Judge Demo Mode change, on usage crossing a limit (2.4), and on alarm `minute-tick` (every 1 min) so bedtime starts on time.
 - `blocked.html`, matching the design "Site Block, Bedtime & Ask Permission":
   - reason chips (Homework / Just 10 mins / Finish a message), an optional note, **Ask Parent**
   - the bedtime countdown
@@ -610,7 +612,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - "Play Mini-Game (+10m)" rendered only if `enableArcade`
   - while a request is pending: "Waiting for parent…"; on approval it redirects back to the original URL
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `blocked tiktok.com → redirect rule for tiktok.com and subdomains`
   - `bedtime 21:00–07:00 at 22:00 → catch-all rule present, localhost excluded`
   - `instagram at 1800 s of 1800 → timeup rule; with a 10 min grant → no rule`
@@ -618,9 +620,10 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - `disabled blockedDomain → no rule`
   - `instagram schedule 21:00–06:00: rule at 22:00, no rule at 12:00`
   - `weekend-only timer on a Wednesday → no timeup rule`
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5: Smoke check (manual, D32).** With the backend running and the extension loaded: open `https://tiktok.com` → the block page. Unblock it (dashboard or a curl PATCH) → within 2 s it opens normally.
-- [ ] **Step 6:** Commit: `feat(ext): DNR site blocking, bedtime and block page`.
+  - `a grant lifts a hard block until used up`; `a grant during bedtime adds a higher-priority allow rule`; regex rejects `nottiktok.com`, `tiktok.com.evil.io`, `tiktok.com@evil.io`
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5: Smoke check (D32)** via `npm run smoke -w apps/extension`, 16/16 on 12 Dec: tiktok → block page with the original URL; Ask Parent → `askPermission` reaches the backend → approval + grant → back to tiktok in 0.9 s; unblock → DNR rule gone in 39 ms; backend down → discord still blocked, page shows offline, asks report not sent; backend back → reconnect in ~1.4 s. **Redo against Dishant's real backend once 1.2–1.5 land** (stop the fake: it binds :4000).
+- [x] **Step 6:** Commit: `feat(ext): DNR site blocking, bedtime and block page`.
 
 ### Task 2.4: Instagram timer and Ask-Permission loop
 
