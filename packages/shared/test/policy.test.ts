@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { PRESETS, clonePreset, policyConfigSchema, policyPatchSchema } from '../src/policy';
+import { PRESETS, clonePreset, grantSchema, grantSeconds, policyConfigSchema, policyPatchSchema } from '../src/policy';
 
 const full = (p: (typeof PRESETS)[keyof typeof PRESETS]) => ({ ...p, version: 1, updatedAt: 'x' });
 
@@ -48,4 +48,13 @@ test('invalid domain and bad time are rejected', () => {
   expect(policyPatchSchema.safeParse({ blockedDomains: [{ domain: 'not a domain', category: 'custom', enabled: true }] }).success).toBe(false);
   expect(policyPatchSchema.safeParse({ bedtime: { enabled: true, start: '25:00', end: '07:00', days: [1] } }).success).toBe(false);
   expect(policyPatchSchema.safeParse({ timers: [{ domain: 'instagram.com', dailyLimitMin: 30, days: [7] }] }).success).toBe(false);
+});
+
+test('grant needs an ISO expiresAt; grantSeconds maps minutes (judge: 1 min = 2 s)', () => {
+  const g = { domain: 'tiktok.com', extraMin: 10, dateKey: '2026-12-16', expiresAt: '2026-12-16T06:40:00.000Z' };
+  expect(grantSchema.safeParse(g).success).toBe(true);
+  expect(grantSchema.safeParse({ ...g, expiresAt: undefined }).success).toBe(false);
+  expect(grantSchema.safeParse({ ...g, expiresAt: '2026-12-16' }).success).toBe(false);
+  expect(grantSeconds(10, false)).toBe(600);
+  expect(grantSeconds(10, true)).toBe(20);
 });

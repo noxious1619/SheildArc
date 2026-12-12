@@ -22,7 +22,16 @@ export const siteTimerSchema = z.object({
   days: z.array(day).optional(), // D43: absent = every day
 });
 export const bedtimeSchema = z.object({ enabled: z.boolean(), start: hhmm, end: hhmm, days: z.array(day) });
-export const grantSchema = z.object({ domain, extraMin: z.number().int().min(1).max(240), dateKey: dateKeySchema });
+/**
+ * An approved Ask-Permission. On a blocked, scheduled or bedtime-blocked domain the block is lifted until `expiresAt`
+ * (wall clock, set by the backend on approval: now + grantSeconds). On a timed domain `extraMin` is added to today's limit.
+ */
+export const grantSchema = z.object({
+  domain, extraMin: z.number().int().min(1).max(240), dateKey: dateKeySchema,
+  expiresAt: z.iso.datetime(), // UTC ISO, e.g. new Date(Date.now() + grantSeconds(10, judge) * 1000).toISOString()
+});
+/** Judge Demo Mode turns a grant minute into 2 s (10 min → 20 s). */
+export const grantSeconds = (extraMin: number, judge: boolean) => (judge ? extraMin * 2 : extraMin * 60);
 export const guardsSchema = z.object({
   imageShield: z.boolean(), selfHarmShield: z.boolean(), lookalikeShield: z.boolean(),
   chatbotSupervisor: z.boolean(), realityLens: z.boolean(), antiDoxxing: z.boolean(),
