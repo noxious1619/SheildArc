@@ -83,3 +83,10 @@ test('concurrent flushes send each alert once', async () => {
   await Promise.all([flushQueue(t), flushQueue(t)]);
   expect(sent).toEqual(['x']);
 });
+
+test('an invalid server policy is never stored or applied', async () => {
+  const apply = vi.fn(async () => {});
+  expect(await onServerPolicy({ version: 99, nope: true } as never, apply, { fresh: true })).toBe(false);
+  expect(apply).not.toHaveBeenCalled();
+  expect((await getCachedPolicy()).version).toBe(0);
+});

@@ -1,4 +1,4 @@
-import { alertInputSchema, domainSchema, matchesDomain, permissionReasonSchema, type ClientMsg, type ServerMsg } from '@shieldarc/shared';
+import { alertInputSchema, domainSchema, matchesDomain, permissionReasonSchema, serverMsgSchema, type ClientMsg, type ServerMsg } from '@shieldarc/shared';
 import { z } from 'zod';
 import { flushQueue, queueAlert, type Transport } from './alertQueue';
 import { applyPolicy } from './applyPolicy';
@@ -62,11 +62,18 @@ let serverChain: Promise<void> = Promise.resolve();
 // Messages from content scripts and extension pages are validated here (trust boundary).
 const askSchema = z.object({ domain: domainSchema, reason: permissionReasonSchema, note: z.string().max(280).optional() });
 
-chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unknown>, _sender, respond) => {
+// Only our offscreen document may speak for the backend (a content script in a hostile page must not).
+const fromOffscreen = (s: chrome.runtime.MessageSender) =>
+  s.id === chrome.runtime.id && !s.tab && s.url === chrome.runtime.getURL('offscreen.html');
+
+chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unknown>, sender, respond) => {
+  if ((m?.type === 'sa:server' || m?.type === 'sa:status') && !fromOffscreen(sender)) return;
   switch (m?.type) {
     case 'sa:server': {
       // Server messages are handled strictly in arrival order (demoReset must finish before the policy after it).
-      const msg = m.msg as ServerMsg;
+      const r = serverMsgSchema.safeParse(m.msg);
+      if (!r.success) return;
+      const msg: ServerMsg = r.data;
       serverChain = serverChain.then(() => onServer(msg)).catch((e) => console.error('[ShieldArc] server msg failed', e));
       return;
     }

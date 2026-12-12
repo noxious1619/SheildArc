@@ -177,6 +177,15 @@ const st = await sw.evaluate(async () => ({ usage: (await chrome.storage.local.g
 check('demoReset clears usage and accepts the re-seeded policy', !st.usage && st.v === 1, JSON.stringify(st));
 broadcast({ type: 'system', state: system });
 
+// Spoofing: a content script / extension page must not be able to push a policy as if it were the backend
+const spoofPage = await ctx.newPage();
+await spoofPage.goto(`chrome-extension://${extId}/blocked.html?why=blocked&d=discord.com`);
+await spoofPage.evaluate((pol) => chrome.runtime.sendMessage({ type: 'sa:server', msg: { type: 'policy', policy: { ...pol, version: 999, blockedDomains: [] } } }), policy);
+await sleep(800);
+const vNow = await sw.evaluate(async () => (await chrome.storage.local.get('policy')).policy?.version);
+check('sa:server from a non-offscreen sender is ignored', vNow !== 999, `cached version ${vNow}`);
+await spoofPage.close();
+
 // Fail closed: backend down → cached policy still enforced (discord stays blocked)
 for (const c of clients) c.terminate();
 await new Promise((r) => wss.close(r)); http.closeAllConnections(); await new Promise((r) => http.close(r));
