@@ -314,10 +314,10 @@ export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefu
 - `isBedtime(b: Bedtime | Schedule, now: Date): boolean` (also used for a site's `schedule`; a `Bedtime` with `enabled: false` is never active)
 - `normalizeDomain(input: string): string`: lowercase, strips the scheme, `www.`, path and port
 - `matchesDomain(host: string, domain: string): boolean`: exact or subdomain
-- `lookalikeScore(host: string, brands: string[]): { brand: string; score: number } | null` (Task 4.3 uses it)
+- `lookalikeScore(host: string, brands: string[]): { brand: string; score: number } | null`: **added in Task 4.3** (with its tests, via a contract PR), not in 1.1
 - `policyPatchJsonSchema: object`: JSON Schema of `PolicyPatch` for `response_format`
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // time.test.ts
@@ -363,10 +363,10 @@ test('schedule and timer days are optional (D43)', () => {
 });
 ```
 
-- [ ] **Step 2:** Run `npm test -w packages/shared`. Expected: FAIL (modules missing).
-- [ ] **Step 3:** Implement. Use zod for the schemas and `zod-to-json-schema` (or zod's built-in `toJSONSchema` if the installed version has it; check Context7) for `policyPatchJsonSchema`. Root scripts: `"test": "npm test --workspaces --if-present"`.
-- [ ] **Step 4:** Run `npm test -w packages/shared`. Expected: PASS.
-- [ ] **Step 5:** Commit: `chore: scaffold workspaces and shared policy types`.
+- [x] **Step 2:** Run `npm test -w packages/shared`. Expected: FAIL (modules missing).
+- [x] **Step 3:** Implement. Use zod for the schemas and `zod-to-json-schema` (or zod's built-in `toJSONSchema` if the installed version has it; check Context7) for `policyPatchJsonSchema`. Root scripts: `"test": "npm test --workspaces --if-present"`.
+- [x] **Step 4:** Run `npm test -w packages/shared`. Expected: PASS.
+- [x] **Step 5:** Commit: `chore: scaffold workspaces and shared policy types`.
 
 ### Task 1.2: Database, seed, policy store
 
