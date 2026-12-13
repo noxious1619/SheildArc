@@ -46,7 +46,7 @@ export function applyPatch(db: DatabaseSync, patch: PolicyPatch): PolicyConfig {
   });
 }
 
-/** Adds extra minutes for one domain today. Grants accumulate: the extension sums every grant for the date. */
+/** Stores one approved grant. On a timed domain the day's grants add up; on a hard block each lifts it until its `expiresAt`. */
 export function addGrant(db: DatabaseSync, g: Grant): PolicyConfig {
   return tx(db, () => {
     const cur = getPolicy(db);

@@ -84,7 +84,7 @@ test('applyPatch cannot switch the arcade on (plan: PolicyPatch omits enableArca
 });
 
 test('addGrant appends a grant and bumps the version', () => {
-  const g = { domain: 'instagram.com', extraMin: 10, dateKey: '2026-12-16' };
+  const g = { domain: 'instagram.com', extraMin: 10, dateKey: '2026-12-16', expiresAt: '2026-12-16T06:40:00.000Z' };
   const p = addGrant(db, g);
   expect(p.grants).toEqual([g]);
   expect(p.version).toBe(2);
@@ -94,13 +94,13 @@ test('addGrant appends a grant and bumps the version', () => {
 });
 
 test('addGrant rejects a bad grant and leaves the version unchanged', () => {
-  expect(() => addGrant(db, { domain: 'instagram.com', extraMin: 999, dateKey: '2026-12-16' })).toThrow(ZodError);
+  expect(() => addGrant(db, { domain: 'instagram.com', extraMin: 999, dateKey: '2026-12-16', expiresAt: '2026-12-16T06:40:00.000Z' })).toThrow(ZodError);
   expect(getPolicy(db).version).toBe(1);
 });
 
 test('every mutation moves updatedAt forward and versions only ever go up', () => {
   const versions = [getPolicy(db).version, applyPatch(db, { shortsHider: false }).version, applyPreset(db, 'teen').version,
-    addGrant(db, { domain: 'instagram.com', extraMin: 10, dateKey: '2026-12-16' }).version];
+    addGrant(db, { domain: 'instagram.com', extraMin: 10, dateKey: '2026-12-16', expiresAt: '2026-12-16T06:40:00.000Z' }).version];
   expect(versions).toEqual([1, 2, 3, 4]);
   expect(Date.parse(getPolicy(db).updatedAt)).not.toBeNaN();
 });
