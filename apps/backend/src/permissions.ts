@@ -14,6 +14,11 @@ const toRequest = (r: Row): PermissionRequest => permissionRequestSchema.parse({
   ...(r.note === null ? {} : { note: r.note }),
 });
 
+/** Carries the HTTP status the route answers with. */
+export class DecisionError extends Error {
+  constructor(message: string, readonly status: 404 | 409) { super(message); }
+}
+
 /** Stores a child's Ask-Permission request as `pending`. */
 export function createRequest(
   db: DatabaseSync,
@@ -49,8 +54,8 @@ export function decide(
   const now = opts.now ?? Date.now();
   return tx(db, () => {
     const row = db.prepare('SELECT * FROM permissions WHERE id = ?').get(id) as unknown as Row | undefined;
-    if (!row) throw new Error(`unknown permission request: ${id}`);
-    if (row.status !== 'pending') throw new Error(`permission request already ${row.status}`);
+    if (!row) throw new DecisionError(`unknown permission request: ${id}`, 404);
+    if (row.status !== 'pending') throw new DecisionError(`permission request already ${row.status}`, 409);
 
     const status = approved ? 'approved' : 'denied';
     db.prepare('UPDATE permissions SET status = ?, decided_at = ?, extra_min = ? WHERE id = ?')

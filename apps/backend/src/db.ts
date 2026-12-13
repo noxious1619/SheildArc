@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 /**
  * Every table the backend uses. Created on open, so a fresh file and an existing one behave the same.
  * `usage.seconds` is today's **running total** per domain, not an increment: the extension resends the
- * total on every tick, so the route upserts with `excluded.seconds` and a replayed message is harmless.
+ * total on every tick, so the upsert keeps the MAX and a replayed or stale queued message is harmless.
  */
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS kv (

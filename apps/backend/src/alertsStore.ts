@@ -16,6 +16,15 @@ const toAlert = (r: Row): Alert => ({
   title: r.title, detail: r.detail, ...(r.site === null ? {} : { site: r.site }),
 });
 
+type AlertListener = (a: Alert, db: DatabaseSync) => void;
+const listeners = new Set<AlertListener>();
+
+/** Every stored alert, whoever created it (the hub broadcasts them). Returns an unsubscribe function. */
+export function onAlertAdded(fn: AlertListener): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
 /**
  * Validates with the shared schema first, so nothing is stored unless it is allowed. That schema is
  * what keeps a self-harm alert to its fixed texts: the search words can never reach the db or the
@@ -23,10 +32,11 @@ const toAlert = (r: Row): Alert => ({
  *
  * Alert and ledger write together in one transaction, so the audit log can never disagree with the feed.
  */
-export function addAlert(db: DatabaseSync, a: AlertInput): Alert {
+export function addAlert(db: DatabaseSync, a: AlertInput, opts: { at?: string } = {}): Alert {
   const input = alertInputSchema.parse(a);
-  const alert: Alert = { ...input, id: randomUUID(), at: new Date().toISOString() };
-  return tx(db, () => {
+  // `at` is for alerts the extension queued while we were down; the ledger still records when it was appended.
+  const alert: Alert = { ...input, id: randomUUID(), at: opts.at ?? new Date().toISOString() };
+  tx(db, () => {
     db.prepare('INSERT INTO alerts (id, at, severity, source, title, detail, site) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(alert.id, alert.at, alert.severity, alert.source, alert.title, alert.detail, alert.site ?? null);
     if (LEDGERED_SEVERITY.has(alert.severity) || ALWAYS_LEDGERED.has(alert.source)) {
@@ -36,8 +46,14 @@ export function addAlert(db: DatabaseSync, a: AlertInput): Alert {
         data: { alertId: alert.id, severity: alert.severity, source: alert.source, ...(alert.site ? { site: alert.site } : {}) },
       });
     }
-    return alert;
   });
+  // After the current (possibly outer) transaction has committed, and never able to roll it back.
+  queueMicrotask(() => {
+    for (const fn of listeners) {
+      try { fn(alert, db); } catch (e) { console.error('alert listener failed:', e); }
+    }
+  });
+  return alert;
 }
 
 /** Escapes the LIKE wildcards, so a parent searching for "100%" doesn't match everything. */
