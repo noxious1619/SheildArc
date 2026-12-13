@@ -557,7 +557,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - Also in `src/`: `sandbox.ts`, `usageStore.ts` (usage upsert keeps the larger value). `onAlertAdded` broadcasts store-made alerts; `addAlert` takes an `at` for queued alerts.
 - `DecisionError` → 404/409; bad input and malformed PIN → 400 (a malformed PIN does not cost an attempt); `text/plain` bodies are not accepted.
 - Graceful-pause also writes a `system`/`info` alert.
-- `npm run dev` has not yet started on port 4000: on Dishant's laptop Windows has reserved 3907–4006 (`EACCES`). The server was smoke-checked on port 4100.
+- Windows (WinNAT) can reserve port 4000 (`EACCES`). Pin the ports on every demo laptop: see `apps/backend/README.md`.
 
 ### Task 1.7: LLM client with JSON-schema output and warm-up (moved from Phase 6)
 
