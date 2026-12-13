@@ -63,7 +63,7 @@ export function requireToken(token?: string, now: number = Date.now()): boolean 
   return false;
 }
 
-/** For tests and the demo reset (Task 1.5). */
+/** For tests. A demo reset keeps the parent signed in, so it doesn't call this. */
 export function clearTokens(): void {
   tokens.clear();
 }

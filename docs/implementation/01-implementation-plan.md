@@ -460,7 +460,7 @@ test('listAlerts filters by severity and text', ...);
 **Done 13 Dec:** 19 tests (backend 61/61, shared 34/34, lint clean). Additions to the interfaces above:
 - `listRequests(db, status?)`, newest first, for Task 1.6's `GET /api/permissions?status=pending`.
 - `decide(db, id, approved, extraMin, { now?, judgeDemoMode? })`: **1.6 must pass `getState().judgeDemoMode`**. Status update and grant are one transaction, so an invalid `extraMin` leaves the request pending.
-- `clearTokens()` for tests and 1.5's demo reset. `checkPin` and `requireToken` take an optional `now`.
+- `clearTokens()` for tests (the demo reset keeps tokens). `checkPin` and `requireToken` take an optional `now`.
 - While locked, the PIN isn't checked and no alert is added.
 
 ### Task 1.5: Tamper rules and system state
@@ -482,7 +482,7 @@ test('listAlerts filters by severity and text', ...);
   - `resetDemo(db): Promise<{ ms: number }>`: re-seeds the policy, alerts, usage and permissions; appends a ledger entry "Demo reset"; keeps the ledger history; keeps the PIN; calls the injected `warmUp()` from Task 1.7 (a no-op until 1.7 lands). **Policy versions stay increasing across a reset** (new version = old + 1, not 1). The route broadcasts `{type:'demoReset'}` and then the new `policy`.
 - `egress.ts`: `countEgress(url: string)`, `getEgressCount()`. Installed as a wrapper around the backend's global `fetch`; counts only hosts that aren't `127.0.0.1`, `localhost` or `::1`.
 
-- [ ] **Step 1: Failing tests**
+- [x] **Step 1: Failing tests**
 
 ```ts
 const base = { chromeRunning: true, lastHeartbeatAt: 0, now: 40_000, thresholdMs: 35_000, gracefulPauseUntil: null, devMode: false, alreadyFired: false };
@@ -498,8 +498,16 @@ test('resetDemo restores kid preset, clears alerts, keeps ledger valid, < 2000 m
 test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'); expect(getEgressCount()).toBe(0); countEgress('https://example.com'); expect(getEgressCount()).toBe(1); });
 ```
 
-- [ ] **Steps 2–4:** FAIL → implement → PASS. `alreadyFired` resets when a heartbeat arrives again, which also adds the alert `tamper`/`info` "Extension back online".
-- [ ] **Step 5:** Commit: `feat(backend): tamper rules, policy probe, system modes, egress counter`.
+- [x] **Steps 2–4:** FAIL → implement → PASS. `alreadyFired` resets when a heartbeat arrives again, which also adds the alert `tamper`/`info` "Extension back online".
+- [x] **Step 5:** Commit: `feat(backend): tamper rules, policy probe, system modes, egress counter`.
+
+**Done 13 Dec:** 36 tests (backend 97/97, shared 34/34, lint clean). Read-only probe on a dev machine with Chrome open: `isChromeRunning: true`, all policies null/false. Additions and choices:
+- Alert title for a stale heartbeat: **"Extension Tampered"** (D13). Threshold 35 s, **20 s in Judge Demo Mode**.
+- **One threshold of grace** after Chrome reopens or the laptop wakes (Review Focus #2).
+- A failed `reg query` (other than "key not found") keeps the last known `policyLocked`.
+- `system.ts`: call `initSystem(db)` once at startup. `devMode`, `judgeDemoMode` and `gracefulPauseUntil` persist in `kv`. `getMonitorInput()` feeds the monitor's `getSystem`; `setAiEngineOnline` is for 1.7.
+- `resetDemo` keeps the ledger, PIN, tokens and modes, and doesn't fail if the warm-up does.
+- Egress counting treats `*.localhost` as local.
 
 ### Task 1.6: HTTP routes and WebSocket hub
 
