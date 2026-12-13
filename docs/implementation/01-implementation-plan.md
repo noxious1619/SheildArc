@@ -190,7 +190,7 @@ export interface BlockedDomain { domain: string; category: 'social'|'chat'|'stre
   schedule?: Schedule }              // D43: blocked only inside this window ("after 9 PM"); absent = always
 export interface SiteTimer { domain: string; dailyLimitMin: number; days?: number[] }   // D43: absent = every day
 export interface Bedtime { enabled: boolean; start: string /* "HH:MM" */; end: string; days: number[] /* 0=Sun */ }
-export interface Grant { domain: string; extraMin: number; dateKey: string }
+export interface Grant { domain: string; extraMin: number; dateKey: string; expiresAt: string } // expiresAt: UTC ISO, now + grantSeconds(extraMin, judge); lifts a block until then (timers get extraMin instead)
 export interface PolicyConfig {
   version: number; updatedAt: string; preset: PresetId;
   guards: Record<GuardId, boolean>;
@@ -435,14 +435,14 @@ test('listAlerts filters by severity and text', ...);
 - `setPin(db, pin: string)`: `scrypt`, random 16-byte salt. The PIN must be 4 digits.
 - `checkPin(db, pin, now): { ok: true; token: string; expiresAt: string } | { ok: false; attemptsLeft: number } | { ok: false; lockedUntil: string }`. 3 attempts, then a 60 s lock. Each failure adds alert `pin`/`high` "Failed PIN attempt". The token is 32 random bytes in hex, valid 15 min, kept in memory.
 - `requireToken(token?: string): boolean`
-- `createRequest(db, r): PermissionRequest`, `decide(db, id, approved, extraMin): PermissionRequest`. On approval it calls `addGrant` for today's `dateKey`. Deciding an already-decided request throws.
+- `createRequest(db, r): PermissionRequest`, `decide(db, id, approved, extraMin): PermissionRequest`. On approval it calls `addGrant` for today's `dateKey` with `expiresAt = now + grantSeconds(extraMin, judgeDemoMode)` (shared helper; Judge Mode 10 min → 20 s). Deciding an already-decided request throws.
 
 - [ ] **Step 1: Failing tests:**
   - `correct PIN → token`
   - `3 wrong → 4th returns lockedUntil even if correct`
   - `lock expires after 60 s (inject now)`
   - `failed attempt writes a pin alert`
-  - `approve adds grant {domain, extraMin:10, dateKey: today}`
+  - `approve adds grant {domain, extraMin:10, dateKey: today, expiresAt: now + 600 s}` (Judge Mode: + 20 s)
   - `deciding twice throws`
 - [ ] **Steps 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5:** Commit: `feat(backend): PIN gate with lockout and ask-permission store`.
