@@ -1,5 +1,7 @@
 import type { FastifyInstance } from 'fastify';
+import { superviseRequestSchema } from '@shieldarc/shared';
 import { ruleBarBodySchema, runRuleBar } from '../ai/ruleBar';
+import { runSupervisor } from '../ai/supervisor';
 import type { Ctx } from './context';
 
 export function aiRoutes(app: FastifyInstance, { db, auth }: Ctx): void {
@@ -7,6 +9,13 @@ export function aiRoutes(app: FastifyInstance, { db, auth }: Ctx): void {
   app.post('/api/ai/rule-bar', { onRequest: auth }, async (req, reply) => {
     const { text } = ruleBarBodySchema.parse(req.body);
     const r = await runRuleBar(db, text);
+    return reply.code(r.status).send(r.body);
+  });
+
+  // No PIN token: the extension calls this for every new chatbot message. CORS and the WebSocket origin check
+  // already restrict browser callers to the extension and the dashboard. It returns a verdict and writes nothing.
+  app.post('/api/ai/supervise', async (req, reply) => {
+    const r = await runSupervisor(superviseRequestSchema.parse(req.body));
     return reply.code(r.status).send(r.body);
   });
 }
