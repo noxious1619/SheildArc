@@ -1,5 +1,11 @@
-import { Placeholder } from "@/components/Placeholder";
+import { Suspense } from "react";
+import { UnlockScreen } from "@/components/UnlockScreen";
 
+// `useSearchParams` (for ?next=) needs a Suspense boundary.
 export default function Page() {
-  return <Placeholder title="Unlock" task="5.2" />;
+  return (
+    <Suspense fallback={null}>
+      <UnlockScreen />
+    </Suspense>
+  );
 }

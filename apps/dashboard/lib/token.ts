@@ -21,6 +21,16 @@ export function createTokenStore(storage: TokenStorage | undefined, now: () => n
         return null;
       }
     },
+    /** When the saved token expires (ms since the epoch), whether or not it already has. */
+    expiresAt(): number | null {
+      try {
+        const raw = storage?.getItem(KEY);
+        const t = raw ? Date.parse((JSON.parse(raw) as { expiresAt?: string }).expiresAt ?? '') : NaN;
+        return Number.isFinite(t) ? t : null;
+      } catch {
+        return null;
+      }
+    },
     set(token: string, expiresAt: string): void {
       storage?.setItem(KEY, JSON.stringify({ token, expiresAt }));
     },
@@ -34,5 +44,6 @@ export function createTokenStore(storage: TokenStorage | undefined, now: () => n
 export const tokenStore = {
   get: () => createTokenStore(typeof window === 'undefined' ? undefined : window.sessionStorage).get(),
   set: (token: string, expiresAt: string) => createTokenStore(typeof window === 'undefined' ? undefined : window.sessionStorage).set(token, expiresAt),
+  expiresAt: () => createTokenStore(typeof window === 'undefined' ? undefined : window.sessionStorage).expiresAt(),
   clear: () => createTokenStore(typeof window === 'undefined' ? undefined : window.sessionStorage).clear(),
 };

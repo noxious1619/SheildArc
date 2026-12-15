@@ -869,8 +869,8 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - 4 preset cards (Kid, Teen, Focus, **Senior**). The Kid card reads "Instagram 30m". Each card lists its guards from `PRESETS`.
   - a *Currently Enforced* card
   - a mini Lock Ledger (the last 3 ledger entries)
-- [ ] **Step 1:** Implement. **Smoke (manual):** the right PIN unlocks; 3 wrong PINs show the lock countdown; a preset switch shows up in `GET /api/policy`.
-- [ ] **Step 5:** Commit: `feat(dashboard): PIN unlock and preset selector`.
+- [x] **Step 1:** Implement. **Smoke (manual):** the right PIN unlocks; 3 wrong PINs show the lock countdown; a preset switch shows up in `GET /api/policy`.
+- [x] **Step 5:** Commit: `feat(dashboard): PIN unlock and preset selector`.
 
 ### Task 5.3: Control Room (Screen 2)
 
