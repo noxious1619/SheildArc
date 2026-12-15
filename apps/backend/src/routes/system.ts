@@ -10,7 +10,7 @@ const pauseBody = z.object({ minutes: z.number().int().min(1).max(30), reason: z
 const toggleBody = z.object({ enabled: z.boolean() });
 const usageQuery = z.object({ dateKey: dateKeySchema.optional() });
 
-export function systemRoutes(app: FastifyInstance, { db, hub, auth, now }: Ctx): void {
+export function systemRoutes(app: FastifyInstance, { db, hub, auth, now, warmUp }: Ctx): void {
   app.get('/api/system/state', async () => getState(now()));
   app.get('/api/usage', async (req) => listUsage(db, usageQuery.parse(req.query).dateKey ?? dateKey(new Date(now()))));
 
@@ -38,6 +38,8 @@ export function systemRoutes(app: FastifyInstance, { db, hub, auth, now }: Ctx):
     hub.broadcast({ type: 'demoReset', at: new Date(now()).toISOString() });
     hub.broadcastPolicy();
     hub.broadcastSystem();
+    // Not awaited: the reset's `ms` must not include loading the model. `system` goes out again when it settles.
+    warmUp?.().then(() => hub.broadcastSystem(), () => {});
     return result;
   });
 }

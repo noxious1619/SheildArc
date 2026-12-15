@@ -20,6 +20,8 @@ import { permissionRoutes } from './routes/permissions';
 import { policyRoutes } from './routes/policy';
 import { systemRoutes } from './routes/system';
 import { serveSandbox } from './sandbox';
+import { warmUp } from './llm/client';
+import { startLlmHealth } from './llm/health';
 import { isSeeded, seed } from './seed';
 import { getMonitorInput, initSystem } from './system';
 import { isChromeRunning, readChromePolicies, startTamperMonitor, type TamperDeps } from './tamper';
@@ -38,10 +40,12 @@ export interface ServerOptions {
   now?: () => number;
   /** When given, the tamper monitor runs for as long as the server does. */
   monitor?: Pick<TamperDeps, 'isChromeRunning' | 'readChromePolicies'>;
+  /** The local model. Passed in (by `main`) so that `buildServer` itself, and every test, stays model-free. */
+  llm?: { warmUp: () => Promise<unknown>; startHealth: (onChange: () => void) => () => void };
 }
 
 /** `db` must already be seeded. */
-export function buildServer({ db, sandboxDir, now = () => Date.now(), monitor }: ServerOptions): FastifyInstance {
+export function buildServer({ db, sandboxDir, now = () => Date.now(), monitor, llm }: ServerOptions): FastifyInstance {
   initSystem(db);
   const app = Fastify();
   const hub = createHub(db, now);
@@ -70,7 +74,7 @@ export function buildServer({ db, sandboxDir, now = () => Date.now(), monitor }:
     const token = /^Bearer (\S+)$/.exec(req.headers.authorization ?? '')?.[1];
     if (!requireToken(token, now())) return reply.code(401).send({ error: 'sign in with the parent PIN' });
   };
-  const ctx: Ctx = { db, hub, now, auth };
+  const ctx: Ctx = { db, hub, now, auth, warmUp: llm?.warmUp };
 
   app.register(cors, { origin: ALLOWED_ORIGINS, methods: ['GET', 'HEAD', 'POST', 'PATCH'] });
   app.register(websocket, { options: { maxPayload: 64 * 1024 } });
@@ -95,7 +99,14 @@ export function buildServer({ db, sandboxDir, now = () => Date.now(), monitor }:
   app.addHook('onReady', async () => {
     if (monitor) stopMonitor = startTamperMonitor({ ...monitor, db, now, getSystem: getMonitorInput, onState: () => hub.broadcastSystem() });
   });
-  app.addHook('onClose', async () => { stopMonitor(); unsubscribe(); });
+  let stopHealth = () => {};
+  // After listen, and never awaited: startup must not wait for the model to load.
+  app.addHook('onListen', async () => {
+    if (!llm) return;
+    void llm.warmUp().then(() => hub.broadcastSystem(), () => {});
+    stopHealth = llm.startHealth(() => hub.broadcastSystem());
+  });
+  app.addHook('onClose', async () => { stopMonitor(); stopHealth(); unsubscribe(); });
   return app;
 }
 
@@ -109,6 +120,7 @@ export async function main(): Promise<void> {
     db,
     sandboxDir: resolve(BACKEND_DIR, process.env.SANDBOX_DIR ?? '../sandbox'),
     monitor: { isChromeRunning, readChromePolicies },
+    llm: { warmUp, startHealth: (onChange) => startLlmHealth({ onChange }) },
   });
   await app.listen({ host: '127.0.0.1', port: 4000 }); // loopback only, never 0.0.0.0
   console.log('ShieldArc backend on http://127.0.0.1:4000');

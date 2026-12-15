@@ -571,9 +571,16 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - `warmUp(): Promise<number>`: a 1-token call; runs on startup and from `resetDemo`. It sets `SystemState.aiEngineOnline`.
 - Env: `LLM_BASE_URL` (default `http://127.0.0.1:11434/v1`), `LLM_MODEL` (default from decision 09).
 - Before sending, strip the `$schema` key that `z.toJSONSchema` adds; Phase 0 confirms Ollama accepts the rest of the generated schema.
-- [ ] **Step 1: Failing tests:** `valid response → ok`; `$schema key is stripped`; `server down → offline` (no throw); `slow → timeout at 8 s`; `bad JSON twice → invalid`; `request body contains response_format.json_schema.schema`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5:** Commit: `feat(backend): local LLM client with schema-constrained output`.
+- [x] **Step 1: Failing tests:** `valid response → ok`; `$schema key is stripped`; `server down → offline` (no throw); `slow → timeout at 8 s`; `bad JSON twice → invalid`; `request body contains response_format.json_schema.schema`.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5:** Commit: `feat(backend): local LLM client with schema-constrained output`.
+
+**Added while building (Task 1.7):**
+- `src/llm/config.ts` (loopback guard: a non-loopback `LLM_BASE_URL` disables the client, nothing is sent) and `src/llm/health.ts` (pings `/v1/models` every 15 s; flips `aiEngineOnline` and broadcasts `system`; warms the model when it comes back). The Task 7.1 "Ollama killed" drill needs it.
+- `chatJson` has one 8 s deadline that covers the retry, an optional `maxTokens`, and never logs a prompt or an answer.
+- `buildServer({ llm })` takes the warm-up and the health check as options, so tests never touch Ollama. `main` passes the real ones; both start after `listen`.
+- Reset Demo does not await the warm-up: `ms` excludes model loading, and `system` is broadcast again when the warm-up settles.
+- Live check against Ollama: see the PR.
 
 **Phase 1 gate:** `npm test -w apps/backend` is green. `curl http://127.0.0.1:4000/api/policy` returns the Kid preset. `GET /api/system/state` shows `aiEngineOnline: true` with Ollama running.
 
