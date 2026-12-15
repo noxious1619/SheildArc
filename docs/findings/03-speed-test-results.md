@@ -68,18 +68,22 @@ After a restart launched from Claude's session, the tray app's server timed out 
 
 ## Rule Bar eval after `actionsToPatch` (Task 6.2)
 
-2026-12-15, Dishant's laptop, `qwen2.5:7b`, Ollama 0.40.22, warm (warm-up 375 ms). `npm run eval:rulebar -w apps/backend`: the 7 Phase 0 sentences through `runRuleBar` against the Kid policy. Each is judged on the policy that would result from Apply Live.
+`qwen2.5:7b`, Ollama 0.40.22, Dishant's laptop, warm. `npm run eval:rulebar -w apps/backend`: the 7 Phase 0 sentences through `runRuleBar` against the Kid policy. Each is judged on the policy that would result from Apply Live, and a change nobody asked for counts as a stray.
+
+**Run 1, 15 Dec 2026** (a known site was accepted without checking the text): 7/7 handled, **6/7 with no stray change**. On sentence 5 the model also invented `time_limit youtube.com 60`, and it passed because "youtube" is a known alias.
+
+**Run 2, 15 Dec 2026, after the fix** (a site is accepted only if the parent named it, in `actionsToPatch`; the prompt is unchanged):
 
 | # | Sentence | Result | ms | Notes |
 |---|---|---|---|---|
-| 1 | Block Instagram after 9 PM | ✅ | 1320 | Instagram blocked 21:00–06:00 every day |
-| 2 | Hide YouTube Shorts and block tiktok.com | ✅ | 941 | both already in the Kid policy: two "already" warnings, empty patch |
-| 3 | Give 45 minutes of Instagram on weekends only | ✅ | 1048 | limited to 45 min on Sat, Sun |
-| 4 | Turn on strict blur and the chatbot supervisor | ✅ | 1027 | both already on in Kid: two "already" warnings |
-| 5 | Allow Physics videos but block gaming videos during study hours | ✅ unsupported, ⚠ stray change | 1706 | `gaming.com` reported unsupported (the Phase 0 miss is caught). **But the model also emitted a `time_limit` for YouTube, 60 min Mon–Fri, which nobody asked for.** |
-| 6 | Unblock discord and turn off reality lens | ✅ | 1110 | Discord unblocked; reality lens already off |
-| 7 | Bedtime from 10:30 PM to 6 AM on weekdays | ✅ | 1577 | Bedtime 22:30–06:00 on Mon–Fri |
+| 1 | Block Instagram after 9 PM | ✅ | 1363 | Instagram blocked 21:00–06:00 every day |
+| 2 | Hide YouTube Shorts and block tiktok.com | ✅ | 1107 | both already in the Kid policy: two "already" warnings, empty patch |
+| 3 | Give 45 minutes of Instagram on weekends only | ✅ | 1126 | limited to 45 min on Sat, Sun |
+| 4 | Turn on strict blur and the chatbot supervisor | ✅ | 1049 | both already on in Kid: two "already" warnings |
+| 5 | Allow Physics videos but block gaming videos during study hours | ✅ | 1728 | unsupported: `gaming.com` ("only whole sites you name can be blocked") and "Ignored a change for YouTube: the request didn't mention it". Empty patch. |
+| 6 | Unblock discord and turn off reality lens | ✅ | 1109 | Discord unblocked; reality lens already off |
+| 7 | Bedtime from 10:30 PM to 6 AM on weekdays | ✅ | 1749 | Bedtime 22:30–06:00 on Mon–Fri |
 
-**Score: 7/7 handled, 6/7 handled with no stray change** (target 7/7 handled: met). Latency 0.9–1.7 s per call.
+**Score: 7/7 handled, 7/7 with no stray change** (target met). Latency 1.0–1.7 s per call.
 
-**The one miss (sentence 5):** the prompt tells the model to add an `unsupported` action, and it does, but it also invents a YouTube time limit from "during study hours". The parent would see "YouTube limited to 60 min on Mon, Tue, Wed, Thu, Fri" in the preview and must click Apply Live, so nothing is applied by itself. Proposed fix, in code and not in the prompt: in `actionsToPatch`, skip a `time_limit` unless the parent's text contains a number (digits or words such as "hour", "half", "forty") and report it as a warning. Not implemented yet; it needs a call on the wording list.
+**Open:** `x` and `twitter` both map to `x.com`, so a `twitter.com` link is blocked only through its redirect. No change for now.

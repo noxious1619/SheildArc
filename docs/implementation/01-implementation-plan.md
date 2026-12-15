@@ -918,7 +918,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 **Interfaces:**
 - `POST /api/ai/rule-bar {text}` → `{ patch: PolicyPatch; summary: string[]; unsupported: string[]; warnings: string[]; ms: number } | { error: 'Local AI Engine Offline' | 'timeout' | 'invalid' }`
 - `actionsToPatch(current, actions, text)` rules:
-  - a site is accepted only if it's a `KNOWN_SITES` alias or appears (normalized) in `text`; otherwise it moves to `unsupported` ("Can't block 'gaming.com': only whole sites you name can be blocked")
+  - a site is accepted only if **the parent named it in `text`**: a known site by any of its aliases or its domain as a whole word, any other site by its full domain. Otherwise it moves to `unsupported` ("Can't block 'gaming.com': only whole sites you name can be blocked", or for a known site "Ignored a change for YouTube: the request didn't mention it"). **Stricter than the first spec**, which accepted every known site: the 15 Dec eval showed the model inventing `time_limit youtube.com 60` on a sentence that never mentioned YouTube. Exception: after "unblock all", `unblock_site` for a site on the block list is accepted.
   - `block_during` → that domain's `schedule`; `time_limit` → that domain's timer (with `days`); `set_blur_strict` → `sensitivity: 'strict'` and `imageShield: true`
   - lists (`blockedDomains`, `timers`) are rebuilt from `current`, changing only the named entries
   - warnings, and nothing applied, if it would turn off more than 2 guards or remove every block without words like "turn off" / "unblock all"
@@ -938,7 +938,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 **Added while building (Task 6.2):**
 - **`POST /api/ai/rule-bar` needs the PIN token** (parent-only, and it uses the GPU). It returns a proposal and never writes the policy. Status codes: 503 `Local AI Engine Offline`, 504 `timeout`, 502 `invalid`, 400 for text that is not 1–500 characters.
 - The contract part (`ruleActions.ts`: `ruleActionsSchema`, `ruleActionsJsonSchema`, `KNOWN_SITES`, `actionsToPatch`) went in as its own `[contract]` PR. An action that changes nothing is a warning ("already blocked"), not a summary line.
-- Live eval (2026-12-15, `qwen2.5:7b`): 7/7 handled, 6/7 with no stray change; see `docs/findings/03-speed-test-results.md`.
+- Live eval (2026-12-15, `qwen2.5:7b`): 7/7 handled, 0 stray changes after the stricter site check; see `docs/findings/03-speed-test-results.md`.
 
 ### Task 6.3: AI-Watching-AI Chatbot Supervisor (Screen 5)
 
