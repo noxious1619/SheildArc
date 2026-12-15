@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { clientMsgSchema, serverMsgSchema } from '../src/messages';
+import { clientMsgSchema, serverMsgSchema, systemStateSchema } from '../src/messages';
 import { PRESETS } from '../src/policy';
 
 test('valid client messages parse', () => {
@@ -40,4 +40,18 @@ test('permissionDecision extraMin is capped at 0–240', () => {
 
 test('demoReset is a server message', () => {
   expect(serverMsgSchema.safeParse({ type: 'demoReset', at: '2026-12-17T10:00:00Z' }).success).toBe(true);
+});
+
+const baseState = { judgeDemoMode: false, devMode: false, gracefulPauseUntil: null, extensionOnline: true, aiEngineOnline: true, policyLocked: true, egressCount: 0 };
+
+test('SystemState without sync still parses (old clients)', () => {
+  expect(systemStateSchema.safeParse(baseState).success).toBe(true);
+  expect(serverMsgSchema.safeParse({ type: 'system', state: baseState }).success).toBe(true);
+});
+
+test('SystemState with sync parses, and syncMs may be null', () => {
+  const sync = { appliedVersion: 7, syncMs: 230, dnrRuleCount: 4, at: '2026-12-15T10:00:00.000Z' };
+  expect(systemStateSchema.parse({ ...baseState, sync }).sync).toEqual(sync);
+  expect(systemStateSchema.safeParse({ ...baseState, sync: { ...sync, syncMs: null } }).success).toBe(true);
+  expect(systemStateSchema.safeParse({ ...baseState, sync: { ...sync, syncMs: 1.5 } }).success).toBe(false);
 });
