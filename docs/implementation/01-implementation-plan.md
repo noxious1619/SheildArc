@@ -888,8 +888,8 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - a mini alert feed
 - `SystemBar`: Judge Demo Mode, Dev Mode (PIN) and Reset Demo toggles; the extension-online, AI-engine and Policy-locked chips; the measured sync time ("Chrome sync 230 ms · Local"), shown as the time from PATCH sent to the extension's next heartbeat carrying the new `policyVersion`.
 - Every toggle sends a PATCH; the UI updates from the WS `policy` broadcast, not optimistically, so what the screen shows is what Chrome has.
-- [ ] **Step 1:** Implement. **Smoke (manual):** each guard toggle changes the extension's behaviour within 1 s; Approve on a +10 min request unlocks the tab; Reset Demo shows its ms and returns to Kid.
-- [ ] **Step 5:** Commit: `feat(dashboard): control room`.
+- [x] **Step 1:** Implement. **Smoke (manual):** each guard toggle changes the extension's behaviour within 1 s; Approve on a +10 min request unlocks the tab; Reset Demo shows its ms and returns to Kid.
+- [x] **Step 5:** Commit: `feat(dashboard): control room`.
 
 ### Task 5.4: Alert feed and tamper audit (Screen 7)
 

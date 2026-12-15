@@ -38,7 +38,7 @@ export function UnlockScreen() {
     tokenStore.set(t, expiresAt);
     setToken(t);
     const dest = safeNext(params.get('next')); // internal paths only
-    if (dest !== '/') router.replace(dest);
+    if (params.get('next') !== null) router.replace(dest); // came here from a page that needed the PIN: go back to it
   }
 
   return (
