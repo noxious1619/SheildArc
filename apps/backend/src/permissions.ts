@@ -5,6 +5,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { tx } from './db';
+import { appendLedger } from './ledger';
 import { addGrant } from './policyStore';
 
 interface Row { id: string; at: string; domain: string; reason: string; note: string | null; status: string }
@@ -60,11 +61,14 @@ export function decide(
     const status = approved ? 'approved' : 'denied';
     db.prepare('UPDATE permissions SET status = ?, decided_at = ?, extra_min = ? WHERE id = ?')
       .run(status, new Date(now).toISOString(), approved ? extraMin : null, id);
+    const data = { id, domain: row.domain, approved, extraMin: approved ? extraMin : 0 };
     if (approved) {
       addGrant(db, {
         domain: row.domain, extraMin, dateKey: dateKey(new Date(now)),
         expiresAt: new Date(now + grantSeconds(extraMin, opts.judgeDemoMode ?? false) * 1000).toISOString(),
-      });
+      }, { summary: `Ask Permission approved: ${row.domain} +${extraMin} min`, data });
+    } else {
+      appendLedger(db, { kind: 'policy', summary: `Ask Permission denied: ${row.domain}`, data });
     }
     return toRequest({ ...row, status });
   });

@@ -47,7 +47,7 @@ test('with a token → 200 and version+1', async () => {
 });
 
 test('every 🔒 route refuses a missing or unknown token', async () => {
-  for (const [method, url] of [['POST', '/api/policy/preset'], ['PATCH', '/api/policy'], ['POST', '/api/permissions/x/decision'],
+  for (const [method, url] of [['POST', '/api/policy/preset'], ['POST', '/api/policy/grant'], ['PATCH', '/api/policy'], ['POST', '/api/permissions/x/decision'],
     ['POST', '/api/system/graceful-pause'], ['POST', '/api/system/dev-mode'], ['POST', '/api/system/judge-demo'], ['POST', '/api/system/reset-demo']] as const) {
     expect((await app.inject({ method, url, payload: {} })).statusCode, url).toBe(401);
     expect((await app.inject({ method, url, payload: {}, headers: { authorization: 'Bearer nope' } })).statusCode, url).toBe(401);

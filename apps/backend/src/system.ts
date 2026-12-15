@@ -13,6 +13,7 @@ let devMode = false;
 let judgeDemoMode = false;
 let gracefulPauseUntil: number | null = null;
 let aiEngineOnline = false;
+let sync: SystemState['sync'];
 
 /** Binds the database and loads the saved modes. Call once at startup, before anything else here. */
 export function initSystem(db: DatabaseSync): void {
@@ -25,6 +26,7 @@ export function initSystem(db: DatabaseSync): void {
   judgeDemoMode = read('judgeDemoMode', false);
   gracefulPauseUntil = read<number | null>('gracefulPauseUntil', null);
   aiEngineOnline = false;
+  sync = undefined;
 }
 
 function save(key: string, value: unknown): void {
@@ -41,14 +43,24 @@ export function setGracefulPause(minutes: number, now: number = Date.now()): voi
   gracefulPauseUntil = until;
 }
 
-export function setDevMode(on: boolean): void {
-  save('devMode', on);
-  devMode = on;
+/** Saves the mode and ledgers the change in one transaction. No change, no entry. */
+function setMode(key: 'devMode' | 'judgeDemoMode', label: string, on: boolean): void {
+  if (!store) throw new Error('system not initialised: call initSystem(db) first');
+  const was = key === 'devMode' ? devMode : judgeDemoMode;
+  tx(store, () => {
+    save(key, on);
+    if (was !== on) appendLedger(store!, { kind: 'system', summary: `${label} turned ${on ? 'on' : 'off'}`, data: { enabled: on } });
+  });
+  if (key === 'devMode') devMode = on; else judgeDemoMode = on;
 }
 
-export function setJudgeDemo(on: boolean): void {
-  save('judgeDemoMode', on);
-  judgeDemoMode = on;
+/** Dev Mode switches tamper alerts off, so it is always on the ledger. */
+export const setDevMode = (on: boolean): void => setMode('devMode', 'Dev Mode', on);
+export const setJudgeDemo = (on: boolean): void => setMode('judgeDemoMode', 'Judge Demo Mode', on);
+
+/** Set by the hub when the extension reports it applied a policy. Not persisted. */
+export function setSync(s: SystemState['sync']): void {
+  sync = s;
 }
 
 /** Set by the LLM client (Task 1.7). Not persisted: a restart has to prove it again. */
@@ -69,6 +81,7 @@ export function getState(now: number = Date.now()): SystemState {
     aiEngineOnline,
     policyLocked: getPolicyLocked(),
     egressCount: getEgressCount(),
+    ...(sync ? { sync } : {}),
   });
 }
 
