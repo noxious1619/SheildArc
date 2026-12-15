@@ -844,7 +844,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - Test: `apps/dashboard/test/api.test.ts` (Vitest)
 
 **Interfaces:**
-- `api.ts`: typed wrappers for every route in Task 1.6, e.g. `getPolicy()`, `patchPolicy(patch, token)`, `applyPreset(id, token)`, `pinLogin(pin)`, `listAlerts(filter)`, `verifyLedger()`, `exportLedgerUrl()`, `decidePermission(id, approved, extraMin, token)`, `getState()`, `setDevMode(on, token)`, `setJudgeDemo(on, token)`, `resetDemo(token)`, `ruleBar(text)` (Task 6.2).
+- `api.ts`: typed wrappers for every route in Task 1.6, e.g. `getPolicy()`, `patchPolicy(patch, token)`, `applyPreset(id, token)`, `pinLogin(pin)`, `listAlerts(filter)`, `verifyLedger()`, `exportLedgerUrl()`, `decidePermission(id, approved, extraMin, token)`, `getState()`, `setDevMode(on, token)`, `setJudgeDemo(on, token)`, `resetDemo(token)`, `ruleBar(text, token)` (Task 6.2, PIN-protected).
 - `ws.ts`: a `useShieldSocket()` hook → `{ policy, state, alerts, requests, connected }`. It reconnects with backoff and sends `hello {client: 'dashboard'}`.
 - The token lives in `sessionStorage`. Any 401 → redirect to `/unlock`.
 - The fonts load with `next/font/local`. Tailwind 4 is CSS-first: the brand tokens go in an `@theme` block in `app/globals.css` (no `tailwind.config.js`).
@@ -924,16 +924,21 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - warnings, and nothing applied, if it would turn off more than 2 guards or remove every block without words like "turn off" / "unblock all"
   - `summary` is one plain-English line per change ("Instagram blocked 21:00–06:00 every day")
 - The dashboard shows the summary + unsupported notes; **Apply Live** sends the patch through the normal PATCH route. Never auto-applied.
-- [ ] **Step 1: Failing tests** (pure, no model):
+- [x] **Step 1: Failing tests** (pure, no model):
   - `invented domain not in text or alias table → unsupported, not blocked` (the Phase 0 `gaming.com` miss)
   - `block_during instagram 21:00–06:00 → blockedDomains entry with schedule; other entries unchanged`
   - `time_limit instagram 45 days [0,6] → timer {instagram.com, 45, [0,6]}`
   - `set_blur_strict → sensitivity strict + imageShield on`
   - **`removing all blocks without explicit wording → warning, empty patch`** (Review Focus #4)
   - `summary has one line per change`
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5: Live eval** (`npm run eval:rulebar -w apps/backend`): the 7 Phase 0 sentences, after `actionsToPatch`. Expect 7/7 handled correctly (6 applied, the gaming one reported as unsupported) with the decision-09 model. Record in `findings/03`.
-- [ ] **Step 6:** Commit: `feat: natural-language rule bar via action list`.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5: Live eval** (`npm run eval:rulebar -w apps/backend`): the 7 Phase 0 sentences, after `actionsToPatch`. Expect 7/7 handled correctly (6 applied, the gaming one reported as unsupported) with the decision-09 model. Record in `findings/03`.
+- [x] **Step 6:** Commit: `feat: natural-language rule bar via action list`.
+
+**Added while building (Task 6.2):**
+- **`POST /api/ai/rule-bar` needs the PIN token** (parent-only, and it uses the GPU). It returns a proposal and never writes the policy. Status codes: 503 `Local AI Engine Offline`, 504 `timeout`, 502 `invalid`, 400 for text that is not 1–500 characters.
+- The contract part (`ruleActions.ts`: `ruleActionsSchema`, `ruleActionsJsonSchema`, `KNOWN_SITES`, `actionsToPatch`) went in as its own `[contract]` PR. An action that changes nothing is a warning ("already blocked"), not a summary line.
+- Live eval (2026-12-15, `qwen2.5:7b`): 7/7 handled, 6/7 with no stray change; see `docs/findings/03-speed-test-results.md`.
 
 ### Task 6.3: AI-Watching-AI Chatbot Supervisor (Screen 5)
 

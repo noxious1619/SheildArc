@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/server.ts",
     "test": "vitest run",
+    "eval:rulebar": "tsx test/ruleBar.eval.ts",
     "lint": "tsc --noEmit -p ."
   },
   "devDependencies": {
