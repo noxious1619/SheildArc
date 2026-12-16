@@ -2,11 +2,11 @@
 
 - **Date:** 2026-12-10
 - **Author:** Lokesh (drafted with Claude)
-- **Status:** Reviewed by Dishant (audit 2026-12-10); corrections applied per [decision 07](../decisions/07-plan-review-and-hardware.md). Re-planned 2026-12-12: team workflow, file ownership, sandbox moved to Lane A, arcade (decision 08) slotted into Phase 9. Nothing here is built yet.
+- **Status:** Reviewed by Dishant (audit 2026-12-10); corrections applied per [decision 07](../decisions/07-plan-review-and-hardware.md). Re-planned 2026-12-12: team workflow, file ownership, sandbox moved to Lane A, arcade (decision 08) slotted into Phase 9. **16 Dec: the hackathon was cancelled; the project continues with no deadline** (see Timeline). Dates and "Round 1"/finale wording below are historical.
 
 > **For agentic workers:** work one phase (or one 2–3-task slice) per fresh session or agent (D33). Give it this plan's Global Constraints, the Shared interfaces, its own phase section, and the current repo. Review the diff and run the phase's smoke check before merging. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build the committed scope (Screens 1–8, decision D7) as one offline-capable product. It must be working and recorded for the Round 1 submission on **17 Dec 2026, 21:00 IST**, and polished for the Delhi finale on 19 Dec.
+**Goal:** Build the committed scope (Screens 1–8, decision D7) as one offline-capable product, working end to end and recorded. (Originally for the Round 1 submission on 17 Dec 2026 and the Delhi finale on 19 Dec; the hackathon was cancelled on 16 Dec, so there is no deadline. Quality comes first: nothing is cut for time.)
 
 **Architecture:** One Node.js/TypeScript backend on `127.0.0.1:4000` owns SQLite, the WebSocket hub, the tamper monitor and every Ollama call. A Chrome MV3 extension does the enforcement: blocking rules, the pre-paint blur in an Offscreen Document, and content scripts. A Next.js dashboard on `localhost:3000` is the parent's Control Room. Two PowerShell scripts apply and remove the Windows Chrome/Edge policies. The Red-Team sandbox pages are served by the backend at `*.localhost:4000`.
 
@@ -80,6 +80,7 @@ The sandbox lives in its own folder (`apps/sandbox/`, Lane A) so the person writ
 - **Claim a task** by pushing its branch and opening a **draft PR** titled `[2.3] DNR rules`. The PR list is the live status board; there is no separate status file to conflict on.
 - Before opening the PR for review: `git fetch && git rebase origin/main`, then `npm test` and `npm run lint` from the root. Merge with **squash**.
 - A PR that touches only its owner's paths and passes tests may be self-merged. A PR that touches another lane's paths or `packages/shared` needs the other person's OK, or at least a ping.
+- **Stacked PRs.** When a task needs an unmerged one, branch from it and set the PR base to that branch. After the lower PR is squash-merged, move the upper one: `git rebase --onto origin/main <old-base-branch> <branch>`, force-push, and retarget the PR to `main`.
 
 ### Contract changes (`packages/shared`)
 - **Additive only:** new optional fields, new union members, new functions. Never rename or remove without both agreeing.
@@ -88,7 +89,8 @@ The sandbox lives in its own folder (`apps/sandbox/`, Lane A) so the person writ
 
 ### Lockfile and dependencies
 - Add dependencies only inside your workspace: `npm i <pkg> -w apps/<name>`.
-- **Never hand-merge `package-lock.json`.** On a conflict: `git checkout origin/main -- package-lock.json && npm install`, then commit.
+- **Never hand-merge `package-lock.json`.** On a conflict: `git checkout origin/main -- package-lock.json && npm install`, then commit. Then check `grep -c binding-win32-x64-msvc package-lock.json` is **3**: an incremental `npm install` can strip the Windows rolldown binding, and vitest then won't start.
+- **Install with `npm ci`**, not `npm install`, unless you are adding a dependency.
 - Root `package.json` scripts are written once in Task 1.1 and use `--workspaces`, so nobody needs to edit them later.
 
 ### Decision numbers
@@ -102,27 +104,18 @@ Pull before adding a decision. If two people pick the same number, whoever pushe
 
 ## Timeline
 
-Re-planned on **12 Dec** (Phase 0 hadn't run yet), so two build days are gone. Meme Shield and Reality Lens are now scheduled only for Wednesday, **if there's time**. Everything else stays.
+**No deadline (16 Dec).** The hackathon was cancelled, so the day-by-day table, the cut list and the freeze are retired. Nothing is cut for time; quality first. Work in this order, one task (or one PR group) at a time:
 
-| Day | Date | Lane A — Lokesh | Lane B — Dishant | Gate at end of day |
-|---|---|---|---|---|
-| Sat | 12 Dec | Phase 0 on his laptop · **Together (evening):** Task 1.1 | Phase 0 on his laptop · **Together (evening):** Task 1.1 | Decision 09 recorded; contract merged to `main` |
-| Sun | 13 Dec | 2.1, 2.2, 2.3, 4.0 sandbox skeleton | 1.2, 1.3, 1.4, 1.5, 1.6 | Backend serves policy + WS on `main`; extension builds and loads |
-| Mon | 14 Dec | 2.4, 2.5, 4.1 blur, 4.2 self-harm | 1.7 LLM client, 6.2 Rule Bar + 6.3 Supervisor **endpoints**, 5.1 | Block + timer + Ask Permission end to end; Airplane-Mode blur; Rule Bar answers via the API |
-| Tue | 15 Dec | 4.3, 3.1, 6.3 content script + chat page, 6.6 content script + compose page | 5.2, 5.3 (with Rule Bar UI), 5.4, 6.6 caption endpoint | Screens 1, 2, 4–9 functional; **cut check at 18:00** |
-| Wed | 16 Dec | 2.6 popup, 3.2 drills, 7.1, 7.2; *if time:* 6.4, 6.5 content | 5.5, 5.6, 7.3; *if time:* 6.4, 6.5 endpoints | **Feature freeze 20:00**, then 7.4 rehearsal together on both laptops |
-| Thu | 17 Dec | Phase 8 (8.1 README, 8.4 submit) | Phase 8 (8.2 video, 8.3 design pass) | **Submit by 18:00** (3 h buffer before 21:00) |
-| Fri | 18 Dec | Phase 9: watchdog, demo polish | Phase 9: arcade A1–A2 ([plan 02](02-arcade-implementation-plan.md)), pitch deck | Rehearsed 3-min demo ×3 |
-| Sat | 19 Dec | Finale, 09:00–17:00 | Finale; arcade A3–A4 only if A1–A2 are solid | No new features after 13:00 |
+| Order | Lane A — Lokesh | Lane B — Dishant |
+|---|---|---|
+| 1 | Review Lane B's open PRs; `check-offline` placeholder fix (7.2); extra heartbeat after a policy apply (2.1); this docs update | Fixes from review (#12 Rule Bar timers and guards, #20 Judge-mode gauge); merge the contract PRs, then the stack |
+| 2 | End-to-end smoke of the extension against the real backend (redo the 2.3/2.4 smoke without the fake server) | 5.4, 5.5, 5.6 |
+| 3 | 4.0 sandbox → 4.1 blur → 4.2 self-harm → 4.3 lookalike | 6.6 caption endpoint; 7.3 |
+| 4 | 6.3 content script + NovaChat page → 6.6 content script + compose page → 2.6 popup | 6.4, 6.5 endpoints |
+| 5 | 3.1 lock scripts → 3.2 drills → 7.1, 7.2 | 7.1 drills (backend side) |
+| 6 | 6.4, 6.5 content; 7.4 demo script and rehearsal together; README and demo video | Arcade A1–A4 ([plan 02](02-arcade-implementation-plan.md)) if we still want it |
 
-**Cut order if behind at the Tue 18:00 check.** Drop from the top; each item is independent:
-1. Meme Shield (6.5). The blur already covers images.
-2. Reality Lens (6.4).
-3. The anti-doxxing caption rewrite (keep EXIF strip + OCR PII).
-4. The Shorts hider (2.5).
-5. Lookalike banner Senior extras (keep the basic banner).
-
-**Never cut:** blur, site block + Instagram timer + Ask Permission, self-harm shield, Control Room + Rule Bar, alert feed + ledger, Supervisor, tamper detection, Reset Demo.
+The original 12 Dec timeline and cut order are in git history (this file, before 16 Dec).
 
 ## Repository layout
 
@@ -748,6 +741,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [ ] **Drill C, laptop sleeps 1 min.** Sleep and wake. Chrome is running and the heartbeat resumes within 10 s, so no alert. If one fires, raise the threshold and document it.
 - [ ] **Drill D, Dev Mode on.** Remove the extension → no alert. Turn Dev Mode off → the alert fires if it's still missing.
 - [ ] **Drill E, policy key deleted by hand** (admin regedit, no unlock.ps1). Expect "Browser policy removed" `critical` within 15 s.
+- [ ] **Drill F, Chrome in the background with no windows.** Close every window while Chrome keeps running in the background. The tamper monitor still counts Chrome as running, so the heartbeat must keep coming (offscreen document alive): expect no alert for 2 minutes.
 - [ ] **Step:** Commit: `docs: tamper drill checklist and results`.
 
 **Phase 3 gate:** drills A–E pass on the demo laptop.
@@ -760,10 +754,10 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 **Files:**
 - Create: `apps/sandbox/{redteam,social-feed,companion-ai,shop,search}/index.html` + assets
-- Host routing already exists from Task 1.6; nothing in `apps/backend` changes
+- Host routing already exists from Task 1.6 (PR #10): `apps/sandbox/<name>/index.html` is served at `http://<name>.localhost:4000`. Nothing in `apps/backend` changes. Served types: html, js, css, json, png, jpg, webp, svg, woff2 (no mp4/gif). A sandbox page can't call the API itself (CORS allows only the extension and `localhost:3000`): content scripts go through the service worker.
 
 - `redteam.localhost:4000` is Screen 1: a grid of scenario cards, each a link opening the right sandbox page with a scenario query, e.g. `social-feed.localhost:4000/?scenario=blur`. Scenarios: blur, meme, phishing (`paypa1-login` lookalike form), self-harm search, chatbot grooming, dark-pattern checkout, doxxing compose, Instagram timer.
-- Test images: SFW-for-judges images that NSFWJS scores as `Sexy` above the threshold (e.g. swimwear stock with a permissive licence). Note the licence in `apps/sandbox/CREDITS.md`. **No explicit images in the repo.**
+- Test images: SFW images that NSFWJS scores as `Sexy` above the threshold (e.g. swimwear). **Public domain / CC0 only**, so no licence record or credits file is needed (no `CREDITS.md`). **No explicit images in the repo.**
 - [ ] **Step 1:** Build the pages (static HTML/CSS/JS, no build step). **Smoke (manual):** each host opens in Chrome; an unknown host gives 404. Pages use the brand tokens and match the mock sites in the designs. Change their labels from `.local` to `.localhost`.
 - [ ] **Step 5:** Commit: `feat(sandbox): red-team hub and mock sites`.
 
@@ -1062,13 +1056,17 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [ ] **Chrome restarted** while locked: no tamper alert; policy and usage are intact (Review Focus #2).
 - [ ] **Wi-Fi off for the whole run:** every scenario passes.
 - [ ] **Clock at 20:59 → 21:01** (change the Windows time): bedtime starts within 1 min.
+- **Known limitations (state them honestly in the README; not drills):**
+  - Any local program can open `/ws` with no `Origin`, say `hello {client:'extension'}` and send fake heartbeats, so tamper detection can be silenced by someone who can run code on the laptop. The extension can't hold a secret the child can't read.
+  - The ledger is tamper-*evident* against edits that don't rebuild the chain. Someone with write access to `shieldarc.db` can recompute every hash after an edit, or delete the newest entries, and Verify Chain still passes. Wording: "tamper-evident", never "can't be altered".
+  - Grant expiry, bedtime and the date key trust the Windows clock (changing it needs admin, which the child's Standard account doesn't have).
 - [ ] Commit: `docs: resilience drill results`.
 
 **Backend side done (Lane B, 19 Dec):** `docs/plans/drills/backend-drills.mjs` hard-kills the real backend mid-write, restarts it on the same database, and kills and restarts a stub model server (Ollama was down). 22/22 checks pass, twice: no data lost, ledger verifies, `integrity_check` ok, queued alerts keep their `queuedAt` time, `aiEngineOnline` flips in about 15 s both ways with the same backend PID. Results, plus the dashboard's behaviour with the backend down, are in `docs/plans/drills/backend-drills-results.md`, to move into `03-tamper-drills.md` once Task 3.2 creates it. The boxes above stay open for the joint run on the demo laptop (extension half, real Ollama, Chrome restart, Wi-Fi, clock).
 
 ### Task 7.2: Offline asset audit and egress proof
 
-*Script written early (with PR #1) and already part of `npm test`; this task tunes its host allowlist on the first real builds.*
+*Script written early (with PR #1) and already part of `npm test`; this task tunes its host allowlist on the first real builds. 16 Dec: one-letter placeholder hosts in bundled library code (`https://a`, `https://x` from core-js, `http://n` from Next) are ignored (PR #21).*
 
 **Files:** Create `scripts/check-offline.mjs`. Test: it is the test.
 
@@ -1087,6 +1085,10 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 - [ ] Write the 3-minute flow: **Setup Lock** (PIN → Kid preset; show the lock ledger) → **Red-Team attack** (blur in Airplane Mode, phishing banner, self-harm → breathing) → **Chatbot Supervisor** catches grooming → **Rule Bar**: "Give 45 minutes of Instagram on weekends only" → Apply Live → **Instagram time-up** in judge mode → Ask Parent → approve → **tamper drill** (remove the extension → critical alert) → **Reset Demo**.
 - [ ] Include the spoken lines for D12 (removal detection), D18 (Standard account), D20 (Edge blocked; Firefox/Brave out of scope), D22 (claim wording).
+- [ ] **Setup checklist, both laptops, before any run:**
+  - Reserve the ports once (Windows can reserve them at boot, and the backend then fails with `EACCES`). Quit Ollama, then in an admin PowerShell: `net stop winnat`, `foreach ($p in 4000, 3000, 11434) { netsh int ipv4 add excludedportrange protocol=tcp startport=$p numberofports=1 store=persistent }`, `net start winnat`. Check: `netsh interface ipv4 show excludedportrange protocol=tcp`. Details in `apps/backend/README.md`.
+  - Start Ollama from the Start menu with `OLLAMA_KEEP_ALIVE=-1`.
+  - Open the dashboard at `http://localhost:3000` (not `127.0.0.1:3000`: the backend's CORS allows only that origin).
 - [ ] Run it 3× in full Airplane Mode on the demo laptop; fix only crashes. **Freeze at 20:00.**
 - [ ] Commit: `docs: demo script`.
 

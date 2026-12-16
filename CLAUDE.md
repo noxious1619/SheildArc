@@ -1,6 +1,6 @@
 # ShieldArc — instructions for Claude Code
 
-An on-device AI family safety shield for Windows + Chrome. Built by Lokesh and Dishant for AI Vibeathon 1.0. **Round 1 submission: 17 Dec 2026, 21:00 IST (target 18:00). Finale: 19 Dec, Delhi.**
+An on-device AI family safety shield for Windows + Chrome. Built by Lokesh and Dishant, started for AI Vibeathon 1.0. **The hackathon was cancelled (16 Dec 2026); the project continues with no deadline. Quality first: nothing is cut for time.**
 
 ## Read first
 - The build plan, and the single source of truth for tasks: `docs/implementation/01-implementation-plan.md`. Read **Global Constraints**, **Team workflow**, **Shared interfaces**, then only your task's section.
@@ -44,7 +44,8 @@ Node 24 + TypeScript backend on `127.0.0.1:4000` (Fastify, `node:sqlite`, WebSoc
 - Arcade: Easy Mode only; `/arcade` is child-facing (no PIN); `enableArcade` stays `false` unless the arcade ships.
 
 ## Commands (once Task 1.1 lands)
-- `npm install` · `npm run dev` (backend + dashboard + extension watch build) · `npm test` · `npm run lint` · `npm run check:offline`
+- `npm ci` (use `npm install` only to add a dependency) · `npm run dev` (backend + dashboard + extension watch build) · `npm test` · `npm run lint` · `npm run check:offline`
+- Dashboard: `http://localhost:3000` (not `127.0.0.1:3000`; the backend's CORS allows only that origin) · sandbox pages: `http://<name>.localhost:4000`
 - Load the extension: `chrome://extensions` → Developer mode → Load unpacked → `apps/extension/dist`
 - Ollama: started with `OLLAMA_KEEP_ALIVE=-1`; check with `curl http://127.0.0.1:11434/api/version`
 - Windows scripts (admin prompt): `powershell -ExecutionPolicy Bypass -File scripts/windows/lock.ps1`
