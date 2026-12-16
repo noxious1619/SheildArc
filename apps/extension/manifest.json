@@ -26,9 +26,6 @@
         "blocked.html",
         "blocked.js",
         "blocked.css",
-        "pin.html",
-        "pin.js",
-        "pin.css",
         "fonts/*"
       ],
       "matches": [

@@ -1,6 +1,5 @@
 export {}; // a module, not a global script
-// Parent PIN Override (Task 4.1). This page runs in the extension's origin inside an iframe, so the website
-// around it can't read the digits. The SW checks the PIN with the backend; offline, nothing is unblurred.
+// Parent PIN Override (Task 4.1). This page is its own extension window, so no website can read, cover or restyle it. The SW checks the PIN with the backend; offline, nothing is unblurred.
 
 type Reply = { ok: true } | { attemptsLeft: number } | { lockedUntil: string } | { offline: true } | null;
 

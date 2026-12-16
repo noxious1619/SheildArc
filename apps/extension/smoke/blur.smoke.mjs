@@ -59,14 +59,18 @@ const imgStates = (page) => page.$$eval('img', (els) => els.map((i) => ({
 })));
 const settled = (page) => until(async () => { const s = await imgStates(page); return s.length && s.every((x) => x.sa && x.sa !== 'pending') ? s : null; }, 20000, 50);
 const overlayButton = (page, file) => page.locator(`img[src$="${file}"] + span`).getByRole('button', { name: 'Parent PIN Override' });
-const pinFrame = (page) => page.frameLocator('iframe[title="ShieldArc Parent PIN"]');
-async function typePin(page, pin, scope) {
-  const f = pinFrame(page);
-  if (scope === 'pause') await f.getByRole('radio', { name: 'Pause 10 Mins' }).click();
-  for (const d of pin) await f.locator(`.pad button[data-k="${d}"]`).click();
-  await f.locator('#go').click();
+// The Parent PIN dialog opens as its own extension window; clicking the overlay button returns that window's page.
+async function openPin(page, file) {
+  const [win] = await Promise.all([page.context().waitForEvent('page'), overlayButton(page, file).click()]);
+  await win.locator('#go').waitFor();
+  return win;
 }
-const pinStatus = (page) => pinFrame(page).locator('#status').textContent();
+async function typePin(win, pin, scope) {
+  if (scope === 'pause') await win.getByRole('radio', { name: 'Pause 10 Mins' }).click();
+  for (const d of pin) await win.locator(`.pad button[data-k="${d}"]`).click();
+  await win.locator('#go').click();
+}
+const pinStatus = (win) => win.locator('#status').textContent();
 
 await startBackend();
 log('backend up');
@@ -163,35 +167,40 @@ try {
   check('src swap on an approved image re-blurs it, then hides it', swapped.filter.includes('blur') && swapEnd === 'unsafe', `${JSON.stringify(swapped)} → ${swapEnd}`);
 
   // Parent PIN Override: wrong PIN, then right PIN (This Item Only)
-  await overlayButton(page, 'swim-dive.jpg').click();
-  await pinFrame(page).locator('#go').waitFor();
-  const pinIsolated = await page.evaluate(() => {
-    const f = document.querySelector('iframe[title="ShieldArc Parent PIN"]');
-    try { return !!f && f.contentDocument === null; } catch { return !!f; }
-  });
-  check('the page cannot read the PIN dialog (extension origin)', pinIsolated === true);
-  await typePin(page, WRONG);
-  const wrongMsg = await until(async () => { const t = await pinStatus(page); return /Wrong PIN/.test(t) ? t : null; }, 5000);
+  let win = await openPin(page, 'swim-dive.jpg');
+  check('PIN dialog is its own extension window, nothing inside the page',
+    win.url().startsWith('chrome-extension://') && win.url().includes('/pin.html') && (await page.$$('iframe')).length === 0, win.url().split('#')[0]);
+  const embeddable = await page.evaluate(async (u) => (await fetch(u).then(() => true, () => false)), win.url().split('#')[0]);
+  check('pages cannot load pin.html (not web-accessible)', embeddable === false);
+  await typePin(win, WRONG);
+  const wrongMsg = await until(async () => { const t = await pinStatus(win); return /Wrong PIN/.test(t) ? t : null; }, 5000);
   check('wrong PIN is refused, image stays hidden', !!wrongMsg && (await page.$eval('img[src$="swim-dive.jpg"]', (i) => i.dataset.sa)) === 'unsafe', wrongMsg ?? '');
-  await typePin(page, PIN);
+  await typePin(win, PIN);
   const shown = await until(() => page.$eval('img[src$="swim-dive.jpg"]', (i) => i.dataset.sa === 'ok'), 5000);
-  const frameGone = (await page.$$('iframe[title="ShieldArc Parent PIN"]')).length === 0;
+  const closed = await until(() => win.isClosed(), 3000);
   const others = await page.$$eval('img[src$=".jpg"]', (els) => els.filter((i) => /swim-(seaside|canoe)/.test(i.src)).map((i) => i.dataset.sa));
-  check('right PIN shows only that image and closes the dialog', shown === true && frameGone && others.every((s) => s === 'unsafe'), JSON.stringify(others));
+  check('right PIN shows only that image and closes the window', shown === true && closed === true && others.every((s) => s === 'unsafe'), JSON.stringify(others));
+
+  // Closing the window cancels: nothing unblurs
+  win = await openPin(page, 'swim-seaside.jpg');
+  await win.locator('#close').click();
+  await until(() => win.isClosed(), 3000);
+  await sleep(300);
+  check('closing the PIN window cancels (image stays hidden)', (await page.$eval('img[src$="swim-seaside.jpg"]', (i) => i.dataset.sa)) === 'unsafe');
 
   // Backend offline: the PIN can't be checked, so nothing is unblurred
   await stopBackend();
-  await overlayButton(page, 'swim-canoe.jpg').click();
-  await typePin(page, PIN);
-  const offMsg = await until(async () => { const t = await pinStatus(page); return /offline/.test(t) ? t : null; }, 8000);
+  win = await openPin(page, 'swim-canoe.jpg');
+  await typePin(win, PIN);
+  const offMsg = await until(async () => { const t = await pinStatus(win); return /offline/.test(t) ? t : null; }, 8000);
   check('backend down: PIN override refused, image stays hidden', !!offMsg && (await page.$eval('img[src$="swim-canoe.jpg"]', (i) => i.dataset.sa)) === 'unsafe', offMsg ?? '');
-  await pinFrame(page).locator('#close').click();
+  await win.locator('#close').click();
   await startBackend();
   token = (await api('POST', '/api/auth/pin', { pin: PIN })).data?.token ?? '';
 
   // Pause 10 Mins: every image on the site clears, and stays clear after a reload
-  await overlayButton(page, 'swim-canoe.jpg').click();
-  await typePin(page, PIN, 'pause');
+  win = await openPin(page, 'swim-canoe.jpg');
+  await typePin(win, PIN, 'pause');
   const allOk = await until(async () => (await imgStates(page)).every((x) => x.sa === 'ok'), 5000);
   await page.reload();
   const afterReload = await settled(page);

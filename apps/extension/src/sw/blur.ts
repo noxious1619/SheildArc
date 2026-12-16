@@ -1,6 +1,7 @@
 import type { AlertInput } from '@shieldarc/shared';
 import { z } from 'zod';
 import { verdictFor, type Scores, type Verdict } from '../shared/blurDecision';
+import { fetchable } from '../shared/fetchable';
 import { ensureOffscreen } from './offscreenManager';
 import { getCachedPolicy } from './policyCache';
 
@@ -21,20 +22,6 @@ export type ClassifyReply = { off: true } | { results: { verdict: Verdict; ms: n
 type Queue = (a: AlertInput) => Promise<void>;
 
 const hostOf = (url?: string) => { try { return new URL(url ?? '').hostname; } catch { return ''; } };
-const isLoopback = (h: string) =>
-  h === 'localhost' || h.endsWith('.localhost') || h === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(h);
-
-/**
- * Which URLs the offscreen document may fetch for a page. Only http(s) and inline images, and a page may only make
- * us fetch a loopback address that is its own host (it can't use our host permissions to poke local services).
- */
-export function fetchable(url: string, pageHost: string): boolean {
-  if (/^data:image\//i.test(url)) return true;
-  let u: URL;
-  try { u = new URL(url); } catch { return false; }
-  if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
-  return !isLoopback(u.hostname) || u.hostname === pageHost;
-}
 
 async function pausedUntil(host: string): Promise<number> {
   const { blurPause } = await chrome.storage.session.get('blurPause');
@@ -76,13 +63,48 @@ export async function onClassify(urls: string[], sender: chrome.runtime.MessageS
   return { results };
 }
 
+// The PIN dialog is its own extension window (not an iframe the page could cover or restyle). Each open window
+// remembers the page tab that asked for it; storage.session survives the SW going to sleep.
+type PinTargets = Record<string, number>; // windowId → page tabId
+const pinTargets = async () => ((await chrome.storage.session.get('pinTargets')).pinTargets as PinTargets | undefined) ?? {};
+const setPinTargets = (t: PinTargets) => chrome.storage.session.set({ pinTargets: t });
+
 export const fromPinPage = (s: chrome.runtime.MessageSender) =>
-  s.id === chrome.runtime.id && !!s.tab?.id && (s.url ?? '').startsWith(chrome.runtime.getURL('pin.html'));
+  s.id === chrome.runtime.id && s.tab?.windowId !== undefined && (s.url ?? '').startsWith(chrome.runtime.getURL('pin.html'));
+
+/** Opens the Parent PIN window for the tab whose page asked (an open one is closed first, which cancels it). */
+export async function onOpenPin(sender: chrome.runtime.MessageSender): Promise<void> {
+  const tabId = sender.tab?.id;
+  if (tabId === undefined) return;
+  for (const w of Object.keys(await pinTargets())) await chrome.windows.remove(Number(w)).catch(() => {});
+  const host = hostOf(sender.tab?.url);
+  const w = await chrome.windows.create({
+    url: `${chrome.runtime.getURL('pin.html')}#host=${encodeURIComponent(host)}`, type: 'popup', width: 420, height: 700, focused: true,
+  });
+  if (w?.id !== undefined) await setPinTargets({ ...(await pinTargets()), [w.id]: tabId });
+}
+
+/** The tab a PIN window acts for, or null if this window isn't one we opened. */
+async function targetOf(sender: chrome.runtime.MessageSender): Promise<number | null> {
+  return (await pinTargets())[String(sender.tab?.windowId)] ?? null;
+}
+
+/** Closing the window (✕, Esc, or the OS close button) cancels: the page closes its pending state, nothing unblurs. */
+export async function onPinWindowClosed(windowId: number): Promise<void> {
+  const t = await pinTargets();
+  const tabId = t[windowId];
+  if (tabId === undefined) return;
+  delete t[windowId];
+  await setPinTargets(t);
+  await pinDone(tabId, { ok: false });
+}
 
 export type PinReply = { ok: true } | { attemptsLeft: number } | { lockedUntil: string } | { offline: true };
 
 /** Checks the Parent PIN with the backend. Backend down → the PIN can't be checked, so the image stays hidden. */
-export async function onPinOverride(m: z.infer<typeof pinMsgSchema>, sender: chrome.runtime.MessageSender, queue: Queue): Promise<PinReply> {
+export async function onPinOverride(m: z.infer<typeof pinMsgSchema>, sender: chrome.runtime.MessageSender, queue: Queue): Promise<PinReply | null> {
+  const tabId = await targetOf(sender);
+  if (tabId === null) return null;
   let res: Response;
   try {
     res = await fetch(`${BACKEND}/api/auth/pin`, {
@@ -94,7 +116,7 @@ export async function onPinOverride(m: z.infer<typeof pinMsgSchema>, sender: chr
   if (res.status === 429) return { lockedUntil: String(body.lockedUntil ?? '') };
   if (!res.ok) return res.status === 401 ? { attemptsLeft: Number(body.attemptsLeft ?? 0) } : { offline: true };
 
-  const host = hostOf(sender.tab?.url);
+  const host = hostOf((await chrome.tabs.get(tabId).catch(() => undefined))?.url);
   if (m.scope === 'pause') {
     const { blurPause } = await chrome.storage.session.get('blurPause');
     await chrome.storage.session.set({ blurPause: { ...(blurPause as Record<string, number> | undefined), [host]: Date.now() + PAUSE_MS } });
@@ -104,13 +126,16 @@ export async function onPinOverride(m: z.infer<typeof pinMsgSchema>, sender: chr
     title: m.scope === 'pause' ? 'Image shield paused 10 min' : 'Hidden image shown',
     detail: `Parent PIN override on ${host || 'a page'}`,
   });
-  await pinDone(sender, { ok: true, scope: m.scope });
+  const t = await pinTargets();
+  delete t[String(sender.tab!.windowId)];
+  await setPinTargets(t); // before closing, so the close isn't read as a cancel
+  await pinDone(tabId, { ok: true, scope: m.scope });
+  void chrome.windows.remove(sender.tab!.windowId).catch(() => {});
   return { ok: true };
 }
 
-/** Tells the frames of the PIN page's tab to close the dialog (and unblur, when ok). */
-export function pinDone(sender: chrome.runtime.MessageSender, r: { ok: boolean; scope?: 'item' | 'pause' }) {
-  return chrome.tabs.sendMessage(sender.tab!.id!, { type: 'sa:pinDone', ...r }).catch(() => {});
+function pinDone(tabId: number, r: { ok: boolean; scope?: 'item' | 'pause' }) {
+  return chrome.tabs.sendMessage(tabId, { type: 'sa:pinDone', ...r }).catch(() => {});
 }
 
 /** The blur CSS + script run only while imageShield is on; a manifest-declared stylesheet could not be removed. */

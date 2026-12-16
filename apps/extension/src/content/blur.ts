@@ -120,19 +120,13 @@ function removeOverlay(img: HTMLImageElement) {
   overlays.delete(img);
 }
 
-// ---------- Parent PIN (typed into the extension's pin.html, never into this page) ----------
+// ---------- Parent PIN (typed into the extension's own pin.html window, never into this page) ----------
 
-let pinFrame: HTMLIFrameElement | null = null;
 let pinFor: HTMLImageElement | null = null;
 
 function openPin(img: HTMLImageElement) {
-  pinFrame?.remove();
   pinFor = img;
-  pinFrame = document.createElement('iframe');
-  pinFrame.src = `${chrome.runtime.getURL('pin.html')}#host=${encodeURIComponent(location.hostname)}`;
-  pinFrame.title = 'ShieldArc Parent PIN';
-  pinFrame.style.cssText = 'all: initial; position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; z-index: 2147483647; color-scheme: normal;';
-  document.documentElement.append(pinFrame);
+  void chrome.runtime.sendMessage({ type: 'sa:openPin' }).catch(() => {});
 }
 
 function switchOff() {
@@ -144,9 +138,7 @@ function switchOff() {
 
 chrome.runtime.onMessage.addListener((m: { type?: string; ok?: boolean; scope?: 'item' | 'pause' }) => {
   if (m?.type === 'sa:blurOff') switchOff();
-  else if (m?.type === 'sa:pinDone' && pinFrame) {
-    pinFrame.remove();
-    pinFrame = null;
+  else if (m?.type === 'sa:pinDone' && pinFor) {
     if (m.ok && m.scope === 'pause') {
       for (const img of document.images) if (img.dataset.sa !== 'ok') mark(img, 'ok');
       for (const [u, v] of verdicts) verdicts.set(u, { ...v, verdict: 'safe' });

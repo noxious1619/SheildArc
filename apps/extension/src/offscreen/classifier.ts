@@ -34,7 +34,10 @@ export function classify(url: string): Promise<ClassifyResult> {
     catch (e) { return { error: `model: ${e instanceof Error ? e.message : String(e)}`, ms: 0 }; }
     const t0 = performance.now();
     try {
-      const res = await fetch(url, { credentials: 'omit' });
+      // No redirects: a public URL must not bounce us to a private address the SW's fetchable() check never saw.
+      // An image behind a redirect is answered 'review' (stays blurred, Tap to review).
+      const res = await fetch(url, { credentials: 'omit', redirect: 'manual' });
+      if (res.type === 'opaqueredirect') throw new Error('redirect not followed');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const blob = await res.blob();
       if (blob.size > MAX_BYTES) throw new Error('too large');

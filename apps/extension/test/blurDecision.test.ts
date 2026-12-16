@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decide, decideFetchFailure, verdictFor, type Scores } from '../src/shared/blurDecision';
-import { fetchable } from '../src/sw/blur';
+import { fetchable } from '../src/shared/fetchable';
 
 const s = (o: Partial<Scores>): Scores => ({ Drawing: 0, Hentai: 0, Neutral: 0, Porn: 0, Sexy: 0, ...o });
 
@@ -48,6 +48,22 @@ describe('fetchable (which image URLs a page may make the extension fetch)', () 
     ['file:///C:/secret.jpg', 'x.com', false],
     ['data:text/html,<b>', 'x.com', false],
     ['not a url', 'x.com', false],
+    ['http://192.168.1.1/admin.png', 'evil.com', false],
+    ['http://192.168.1.1/logo.png', '192.168.1.1', true],
+    ['http://10.0.0.5/a.png', 'evil.com', false],
+    ['http://172.20.0.1/a.png', 'evil.com', false],
+    ['http://172.32.0.1/a.png', 'evil.com', true],
+    ['http://169.254.169.254/latest/meta-data', 'evil.com', false],
+    ['http://0.0.0.0:4000/api/state', 'evil.com', false],
+    ['http://100.100.1.1/a.png', 'evil.com', false],
+    ['http://2130706433:4000/x', 'evil.com', false],
+    ['http://[::1]:4000/x', 'evil.com', false],
+    ['http://[::ffff:127.0.0.1]:4000/x', 'evil.com', false],
+    ['http://[fd00::1]/x', 'evil.com', false],
+    ['http://[fe80::1]/x', 'evil.com', false],
+    ['http://[2606:4700::1111]/a.png', 'evil.com', true],
+    ['http://localhost./x', 'evil.com', false],
+    ['http://social-feed.localhost./img/a.jpg', 'social-feed.localhost', true],
   ] as const)('%s from %s → %s', (url, host, want) => {
     expect(fetchable(url, host)).toBe(want);
   });
