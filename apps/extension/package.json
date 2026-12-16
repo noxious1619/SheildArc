@@ -8,7 +8,8 @@
     "dev": "node build.mjs --watch",
     "test": "vitest run",
     "lint": "tsc --noEmit -p .",
-    "smoke": "node smoke/phase2.smoke.mjs"
+    "smoke": "node smoke/phase2.smoke.mjs",
+    "smoke:e2e": "node smoke/e2e.smoke.mjs"
   },
   "devDependencies": {
     "@fontsource/plus-jakarta-sans": "^5.3.1",
