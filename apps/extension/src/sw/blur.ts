@@ -65,46 +65,54 @@ export async function onClassify(urls: string[], sender: chrome.runtime.MessageS
 
 // The PIN dialog is its own extension window (not an iframe the page could cover or restyle). Each open window
 // remembers the page tab that asked for it; storage.session survives the SW going to sleep.
-type PinTargets = Record<string, number>; // windowId → page tabId
+type PinTargets = Record<string, { tabId: number; host: string }>; // windowId → the page tab and the host the parent saw
 const pinTargets = async () => ((await chrome.storage.session.get('pinTargets')).pinTargets as PinTargets | undefined) ?? {};
 const setPinTargets = (t: PinTargets) => chrome.storage.session.set({ pinTargets: t });
 
 export const fromPinPage = (s: chrome.runtime.MessageSender) =>
   s.id === chrome.runtime.id && s.tab?.windowId !== undefined && (s.url ?? '').startsWith(chrome.runtime.getURL('pin.html'));
 
-/** Opens the Parent PIN window for the tab whose page asked (an open one is closed first, which cancels it). */
+/** Opens the Parent PIN window for the tab whose page asked; that tab's earlier PIN window (only that one) is cancelled. */
 export async function onOpenPin(sender: chrome.runtime.MessageSender): Promise<void> {
   const tabId = sender.tab?.id;
-  if (tabId === undefined) return;
-  for (const w of Object.keys(await pinTargets())) await chrome.windows.remove(Number(w)).catch(() => {});
   const host = hostOf(sender.tab?.url);
+  if (tabId === undefined || !host) return;
+  for (const [w, t] of Object.entries(await pinTargets())) if (t.tabId === tabId) await chrome.windows.remove(Number(w)).catch(() => {});
   const w = await chrome.windows.create({
     url: `${chrome.runtime.getURL('pin.html')}#host=${encodeURIComponent(host)}`, type: 'popup', width: 420, height: 700, focused: true,
   });
-  if (w?.id !== undefined) await setPinTargets({ ...(await pinTargets()), [w.id]: tabId });
+  if (w?.id !== undefined) await setPinTargets({ ...(await pinTargets()), [w.id]: { tabId, host } });
 }
 
-/** The tab a PIN window acts for, or null if this window isn't one we opened. */
-async function targetOf(sender: chrome.runtime.MessageSender): Promise<number | null> {
-  return (await pinTargets())[String(sender.tab?.windowId)] ?? null;
+/** The page tab navigated away or closed: its PIN window no longer matches what the parent saw, so cancel it. */
+export async function onPinTabChanged(tabId: number, newUrl: string | undefined): Promise<void> {
+  for (const [w, t] of Object.entries(await pinTargets())) {
+    if (t.tabId === tabId && (newUrl === undefined || hostOf(newUrl) !== t.host)) await chrome.windows.remove(Number(w)).catch(() => {});
+  }
 }
 
-/** Closing the window (✕, Esc, or the OS close button) cancels: the page closes its pending state, nothing unblurs. */
+/** Closing the window (✕, Esc, or the OS close button) cancels: the page clears its pending state, nothing unblurs. */
 export async function onPinWindowClosed(windowId: number): Promise<void> {
   const t = await pinTargets();
-  const tabId = t[windowId];
-  if (tabId === undefined) return;
+  const target = t[windowId];
+  if (!target) return;
   delete t[windowId];
   await setPinTargets(t);
-  await pinDone(tabId, { ok: false });
+  await pinDone(target.tabId, { ok: false });
 }
 
 export type PinReply = { ok: true } | { attemptsLeft: number } | { lockedUntil: string } | { offline: true };
 
 /** Checks the Parent PIN with the backend. Backend down → the PIN can't be checked, so the image stays hidden. */
 export async function onPinOverride(m: z.infer<typeof pinMsgSchema>, sender: chrome.runtime.MessageSender, queue: Queue): Promise<PinReply | null> {
-  const tabId = await targetOf(sender);
-  if (tabId === null) return null;
+  const target = (await pinTargets())[String(sender.tab?.windowId)];
+  if (!target) return null;
+  const { tabId, host } = target;
+  // The tab must still show the site the parent was asked about (it may have navigated while the window was open).
+  if (hostOf((await chrome.tabs.get(tabId).catch(() => undefined))?.url) !== host) {
+    void chrome.windows.remove(sender.tab!.windowId).catch(() => {});
+    return null;
+  }
   let res: Response;
   try {
     res = await fetch(`${BACKEND}/api/auth/pin`, {
@@ -116,15 +124,14 @@ export async function onPinOverride(m: z.infer<typeof pinMsgSchema>, sender: chr
   if (res.status === 429) return { lockedUntil: String(body.lockedUntil ?? '') };
   if (!res.ok) return res.status === 401 ? { attemptsLeft: Number(body.attemptsLeft ?? 0) } : { offline: true };
 
-  const host = hostOf((await chrome.tabs.get(tabId).catch(() => undefined))?.url);
   if (m.scope === 'pause') {
     const { blurPause } = await chrome.storage.session.get('blurPause');
     await chrome.storage.session.set({ blurPause: { ...(blurPause as Record<string, number> | undefined), [host]: Date.now() + PAUSE_MS } });
   }
   void queue({
-    severity: 'info', source: 'pin', site: host || undefined,
+    severity: 'info', source: 'pin', site: host,
     title: m.scope === 'pause' ? 'Image shield paused 10 min' : 'Hidden image shown',
-    detail: `Parent PIN override on ${host || 'a page'}`,
+    detail: `Parent PIN override on ${host}`,
   });
   const t = await pinTargets();
   delete t[String(sender.tab!.windowId)];

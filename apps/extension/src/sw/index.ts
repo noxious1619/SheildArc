@@ -2,7 +2,7 @@ import { alertInputSchema, domainSchema, permissionReasonSchema, serverMsgSchema
 import { z } from 'zod';
 import { flushQueue, queueAlert, type Transport } from './alertQueue';
 import { applyPolicy } from './applyPolicy';
-import { classifyMsgSchema, fromPinPage, onClassify, onOpenPin, onPinOverride, onPinWindowClosed, pinMsgSchema } from './blur';
+import { classifyMsgSchema, fromPinPage, onClassify, onOpenPin, onPinOverride, onPinTabChanged, onPinWindowClosed, pinMsgSchema } from './blur';
 import { ensureOffscreen } from './offscreenManager';
 import { getCachedPolicy, onServerPolicy } from './policyCache';
 import { resetLocal, status, tick, type UsageCtx } from './usage';
@@ -134,6 +134,8 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
 });
 
 chrome.windows.onRemoved.addListener((id) => void onPinWindowClosed(id));
+chrome.tabs.onUpdated.addListener((id, info) => { if (info.url) void onPinTabChanged(id, info.url); });
+chrome.tabs.onRemoved.addListener((id) => void onPinTabChanged(id, undefined));
 
 chrome.alarms.onAlarm.addListener((a) => {
   // One 1-minute alarm: recreates the offscreen doc if it died (D23) and re-runs rules so bedtime starts on time.

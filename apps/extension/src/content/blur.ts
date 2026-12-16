@@ -110,7 +110,10 @@ function showOverlay(img: HTMLImageElement, v: { verdict: Verdict; ms: number })
   </style><div class="box" role="group"><span class="label"></span><button type="button">Parent PIN Override</button></div>`;
   root.querySelector('.label')!.textContent = label;
   root.querySelector('.box')!.setAttribute('aria-label', label);
-  root.querySelector('button')!.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openPin(img); });
+  root.querySelector('button')!.addEventListener('click', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (e.isTrusted) openPin(img); // a page script's synthetic .click() can't pop the PIN window
+  });
   img.after(host);
   overlays.set(img, host);
 }

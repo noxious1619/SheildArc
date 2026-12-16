@@ -188,6 +188,23 @@ try {
   await sleep(300);
   check('closing the PIN window cancels (image stays hidden)', (await page.$eval('img[src$="swim-seaside.jpg"]', (i) => i.dataset.sa)) === 'unsafe');
 
+  // A page script's synthetic click can't open the PIN window
+  const before = ctx.pages().length;
+  await page.evaluate(() => document.querySelector('img[src$="swim-seaside.jpg"] + span').shadowRoot.querySelector('button').click());
+  await sleep(500);
+  check('a synthetic .click() from the page opens no PIN window', ctx.pages().length === before);
+
+  // The tab navigates away while the window is open: the window is cancelled, so no pause lands on the new site
+  const nav = await ctx.newPage();
+  await nav.goto(`${FEED}/?scenario=blur`);
+  await settled(nav);
+  const [navWin] = await Promise.all([ctx.waitForEvent('page'), overlayButton(nav, 'swim-pool.jpg').click()]);
+  await navWin.locator('#go').waitFor();
+  await nav.goto('http://search.localhost:4000/');
+  const navClosed = await until(() => navWin.isClosed(), 3000);
+  check('tab navigates away → its PIN window is cancelled', navClosed === true);
+  await nav.close();
+
   // Backend offline: the PIN can't be checked, so nothing is unblurred
   await stopBackend();
   win = await openPin(page, 'swim-canoe.jpg');
