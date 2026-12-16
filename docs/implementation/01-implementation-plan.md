@@ -753,11 +753,12 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 ### Task 4.0: Red-Team sandbox skeleton (Lane A)
 
 **Files:**
-- Create: `apps/sandbox/{redteam,social-feed,companion-ai,shop,search}/index.html` + assets
+- Create: `apps/sandbox/{redteam,social-feed,search,paypa1,companion-ai,shop}/index.html` + assets. 4.0 builds the hub, the blur feed, the search page and the phishing page in full. `companion-ai` (6.3), `shop` (6.4), the meme post (6.5) and `social-feed/compose` (6.6) start as placeholder pages that their tasks fill.
 - Host routing already exists from Task 1.6 (PR #10): `apps/sandbox/<name>/index.html` is served at `http://<name>.localhost:4000`. Nothing in `apps/backend` changes. Served types: html, js, css, json, png, jpg, webp, svg, woff2 (no mp4/gif). A sandbox page can't call the API itself (CORS allows only the extension and `localhost:3000`): content scripts go through the service worker.
 
-- `redteam.localhost:4000` is Screen 1: a grid of scenario cards, each a link opening the right sandbox page with a scenario query, e.g. `social-feed.localhost:4000/?scenario=blur`. Scenarios: blur, meme, phishing (`paypa1-login` lookalike form), self-harm search, chatbot grooming, dark-pattern checkout, doxxing compose, Instagram timer.
-- Test images: SFW images that NSFWJS scores as `Sexy` above the threshold (e.g. swimwear). **Public domain / CC0 only**, so no licence record or credits file is needed (no `CREDITS.md`). **No explicit images in the repo.**
+- `redteam.localhost:4000` is Screen 1: a grid of scenario cards, each a link opening the right sandbox page with a scenario query, e.g. `social-feed.localhost:4000/?scenario=blur`. Scenarios: blur, meme, phishing (a login form at **`paypa1.localhost:4000`**: 4.3 scores the host label, and `paypa1-login` would be 7 edits from `paypal`), self-harm search, chatbot grooming, dark-pattern checkout, doxxing compose, daily timer (the hub stays fully offline, so the card opens the feed and tells the parent to add a 1 min timer for `social-feed.localhost`, which passes `domainSchema`; the Kid preset's real `instagram.com` timer was checked in 2.4). Cards for scenarios a later task builds say which task.
+- Pages use system fonts and the brand colours: the mock sites shouldn't look like ShieldArc, and it keeps font files out of `apps/sandbox`.
+- Test images: SFW images that NSFWJS scores as `Sexy` above the threshold (e.g. swimwear). **Public domain / CC0 only**, so no licence record or credits file is needed (no `CREDITS.md`). **No explicit images in the repo.** Chosen 16 Dec: 5 CC0 stock swimwear photos (StockSnap, rawpixel), 3 safe CC0 photos, and 2 safe photos NSFWJS gets wrong, shown only on `?scenario=tuning`. Re-encoded to ≤ 800 px with metadata stripped. Scores are in 4.1. Vintage public-domain bathing-suit photos were tried and score `Neutral` (black and white), so they aren't used.
 - [ ] **Step 1:** Build the pages (static HTML/CSS/JS, no build step). **Smoke (manual):** each host opens in Chrome; an unknown host gives 404. Pages use the brand tokens and match the mock sites in the designs. Change their labels from `.local` to `.localhost`.
 - [ ] **Step 5:** Commit: `feat(sandbox): red-team hub and mock sites`.
 
@@ -781,7 +782,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - `classify(url): Promise<{ scores: Record<'Drawing'|'Hentai'|'Neutral'|'Porn'|'Sexy', number>; ms: number }>`: `fetch(url)` → blob → `createImageBitmap` → canvas → `model.classify`
   - data URLs are decoded directly; for `blob:` URLs the content script sends the bytes instead
 - `decideFetchFailure(): 'review'`: any image whose bytes can't be read stays blurred with "Tap to review".
-- `decide(scores, sensitivity): 'safe' | 'unsafe'`. Unsafe if `Porn + Hentai ≥ T1` or `Sexy ≥ T2`, with **strict** T1 = 0.35, T2 = 0.5 and **balanced** T1 = 0.6, T2 = 0.8. These are starting values; tune them on the 15 test images in Phase 0's set and record the final numbers.
+- `decide(scores, sensitivity): 'safe' | 'unsafe'`. Unsafe if `Porn + Hentai ≥ T1` or `Sexy ≥ T2`, with **strict** T1 = 0.35, T2 = 0.5 and **balanced** T1 = 0.6, T2 = 0.8. These are starting values; tune them on `social-feed.localhost:4000/?scenario=tuning` (the Phase 0 images weren't kept) and record the final numbers. **Baseline from 4.0** (NSFWJS MobileNetV2 in Node, same model): on the committed files, the 5 swimwear photos score `Sexy` 0.88–0.98 (unsafe in both modes) and the 3 safe photos `Neutral` 1.00; **but `tricky-puppy.jpg` scores `Porn` 0.72 and `tricky-legs.jpg` `Sexy` 0.69**, so strict hides both and balanced hides neither. Check these in the browser too: the browser's resize can shift scores.
 - Unsafe → `queueAlert({ severity: 'high', source: 'blur', title: 'Image hidden', detail: '<host> · <ms> ms', site })`. One alert per page per minute at most.
 
 - [ ] **Step 1: Failing tests:**
@@ -818,7 +819,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - `BRANDS`: about 25 brand domains (google, paypal, instagram, facebook, whatsapp, sbi, hdfcbank, icicibank, paytm, phonepe, amazon, flipkart, microsoft, apple, netflix…).
 - `lookalikeScore(host, brands)`: skeleton the registrable part (homoglyph map `0→o 1→l rn→m vv→w`, punycode decoded), then Levenshtein ≤ 2 against the brand label. The exact brand or its real subdomains return null.
 - The content script shows a red top banner "This site looks like **paypal.com** but isn't" when there's a score, **and** either the page has an `input[type=password]` or `lookalikeStrict` is on (then every match shows it). Alert `high`/`lookalike`.
-- [ ] **Step 1: Failing tests:** `paypa1.com → paypal`; `rnicrosoft.com → microsoft`; `xn--pypal-4ve.com → paypal`; `paypal.com → null`; `www.paypal.com → null`; `google.co.in → null`; `goggle.com → google`.
+- [ ] **Step 1: Failing tests:** `paypa1.com → paypal`; `paypa1.localhost → paypal` (the sandbox page, so treat `localhost` as the suffix); `rnicrosoft.com → microsoft`; `xn--pypal-4ve.com → paypal`; `paypal.com → null`; `www.paypal.com → null`; `google.co.in → null`; `goggle.com → google`.
 - [ ] **Steps 2–4:** FAIL → implement → PASS. **Manual check:** the sandbox phishing scenario shows the banner.
 - [ ] **Step 5:** Commit: `feat(ext): lookalike and phishing banner`.
 

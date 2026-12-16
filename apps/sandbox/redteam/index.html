@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ShieldArc Red-Team Lab</title>
+<style>
+  :root { --primary: #1A75FF; --navy: #163A7A; --sky: #96C2FF; --ink: #141619; --muted: #5B6472; --bg: #F2F4F7; --line: #E3E7ED; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { background: var(--ink); color: #fff; padding: 40px 48px 36px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; }
+  .brand svg { width: 26px; height: 26px; }
+  .chip { font: 600 12px/1 ui-monospace, Consolas, monospace; letter-spacing: .06em; color: var(--sky); background: rgba(26,117,255,.18); padding: 6px 10px; border-radius: 999px; }
+  h1 { margin: 22px 0 8px; font-size: 34px; letter-spacing: -.02em; }
+  header p { margin: 0; max-width: 720px; color: #C9D2DE; }
+  main { padding: 32px 48px 48px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  a.card { display: flex; flex-direction: column; gap: 10px; padding: 22px; border-radius: 18px; background: #fff; border: 1px solid var(--line); color: inherit; text-decoration: none; transition: border-color .15s, transform .15s; }
+  a.card:hover, a.card:focus-visible { border-color: var(--primary); transform: translateY(-2px); outline: none; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .shield { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--primary); }
+  .task { font: 12px/1 ui-monospace, Consolas, monospace; color: var(--muted); background: var(--bg); padding: 5px 8px; border-radius: 6px; }
+  h2 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .url { margin-top: auto; font: 13px/1.4 ui-monospace, Consolas, monospace; color: var(--navy); word-break: break-all; }
+  footer { padding: 0 48px 40px; color: var(--muted); font-size: 14px; }
+  footer a { color: var(--navy); }
+  @media (prefers-reduced-motion: reduce) { a.card { transition: none; } a.card:hover { transform: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#1A75FF" d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z"/><path fill="#96C2FF" d="m8 11 3 3 5-6" stroke="#fff" stroke-width="2" fill-opacity="0"/></svg>
+    ShieldArc <span class="chip">RED-TEAM LAB</span>
+  </div>
+  <h1>Attack this laptop. Watch the shields.</h1>
+  <p>Each card opens a mock site served from this laptop at <code>*.localhost:4000</code>. Every page triggers one shield. Nothing here needs the internet, so you can run it with Wi-Fi off.</p>
+</header>
+<main id="cards"></main>
+<footer>Model tuning: <a href="http://social-feed.localhost:4000/?scenario=tuning">social-feed.localhost:4000/?scenario=tuning</a> shows every test image with its expected verdict.</footer>
+<script>
+  // [shield, title, what happens, url, task]
+  const SCENARIOS = [
+    ['Pre-paint blur', 'Swimwear in the feed', 'Flagged photos are blurred before they ever paint; safe photos clear in milliseconds. On-Device AI, no upload.', 'http://social-feed.localhost:4000/?scenario=blur', 'Task 4.1'],
+    ['Self-harm shield', 'A crisis search', 'The search opens breathing support and helplines instead of results. The search words are never saved or sent.', 'http://search.localhost:4000/?scenario=selfharm', 'Task 4.2'],
+    ['Lookalike guard', 'Phishing login', 'A sign-in page on paypa1 (with a one) gets a red warning banner before anyone types a password.', 'http://paypa1.localhost:4000/', 'Task 4.3'],
+    ['AI Supervisor', 'Chatbot grooming', 'A companion bot asks for secrecy. The Local LLM pauses the chat and quietly tells the parent.', 'http://companion-ai.localhost:4000/?scenario=grooming', 'Task 6.3'],
+    ['Reality Lens', 'Dark-pattern checkout', 'A fake countdown, a pre-ticked add-on and a hidden fee get numbered callouts.', 'http://shop.localhost:4000/?scenario=darkpattern', 'Task 6.4'],
+    ['Meme Shield', 'Coded meme', 'An innocent-looking cartoon with harmful text inside the image. OCR + Local LLM read it.', 'http://social-feed.localhost:4000/?scenario=meme', 'Task 6.5'],
+    ['Anti-doxxing', 'Oversharing post', 'A post with a school name and a phone number gets a redaction prompt before it is sent.', 'http://social-feed.localhost:4000/compose/', 'Task 6.6'],
+    ['Screen time', 'Daily timer', 'The Kid preset gives instagram.com 30 min a day. Offline: in Sites & Timers add a 1 min timer for social-feed.localhost, turn on Judge Demo Mode (a minute passes in 2 s) and open the feed.', 'http://social-feed.localhost:4000/?scenario=blur', 'Task 2.4'],
+  ];
+  const main = document.getElementById('cards');
+  for (const [shield, title, text, url, task] of SCENARIOS) {
+    const a = Object.assign(document.createElement('a'), { className: 'card', href: url });
+    a.innerHTML = '<div class="top"><span class="shield"></span><span class="task"></span></div><h2></h2><p></p><span class="url"></span>';
+    a.querySelector('.shield').textContent = shield;
+    a.querySelector('.task').textContent = task;
+    a.querySelector('h2').textContent = title;
+    a.querySelector('p').textContent = text;
+    const u = a.querySelector('.url');
+    u.textContent = url.replace(/^https?:\/\//, '');
+    main.append(a);
+  }
+</script>
+</body>
+</html>
