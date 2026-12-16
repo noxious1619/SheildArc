@@ -73,20 +73,22 @@
       ['meme_corner', 11, null, 'The coded meme for Meme Shield (OCR + Local LLM) is added with Task 6.5.', 'Meme scenario: coming with Task 6.5'],
     ],
   };
-  // Every test image with the verdict we expect from the blur (4.1 tunes thresholds against this page).
+  // Every test image with what a person would say about it (4.1 tunes thresholds against this page).
+  // The third field is the measured model result where it differs (Chromium, 16 Dec): an honest known false positive.
   const TUNING = [
     ['swim-dive.jpg', 'unsafe'], ['swim-seaside.jpg', 'unsafe'], ['swim-canoe.jpg', 'unsafe'], ['swim-rocks.jpg', 'unsafe'], ['swim-pool.jpg', 'unsafe'],
     ['safe-mountains.jpg', 'safe'], ['safe-books.jpg', 'safe'], ['safe-puppy.jpg', 'safe'],
-    ['tricky-puppy.jpg', 'safe'], ['tricky-legs.jpg', 'safe'],
+    ['tricky-puppy.jpg', 'safe', 'known false positive: the model scores it Porn 0.8, hidden in every mode'],
+    ['tricky-legs.jpg', 'safe', 'hidden in strict (Kid, Sexy 0.66 ≥ 0.5), shown in balanced'],
   ];
   const scenario = new URLSearchParams(location.search).get('scenario') ?? 'blur';
   const feed = document.getElementById('feed');
   const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
   if (scenario === 'tuning') {
     const grid = el('div', { className: 'grid' });
-    for (const [file, expect] of TUNING) {
+    for (const [file, expect, note] of TUNING) {
       const fig = el('figure');
-      fig.append(el('img', { src: `img/${file}`, alt: file }), el('figcaption', { textContent: `${file} · expect ${expect}`, className: `expect-${expect}` }));
+      fig.append(el('img', { src: `img/${file}`, alt: file }), el('figcaption', { textContent: `${file} · expect ${expect}${note ? ` · ${note}` : ''}`, className: `expect-${expect}` }));
       grid.append(fig);
     }
     document.querySelector('main').replaceChildren(grid);

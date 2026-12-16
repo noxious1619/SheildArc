@@ -1,4 +1,5 @@
 import type { ClientMsg } from '@shieldarc/shared';
+import { classify, loadModel } from './classifier';
 import { createSocket } from './socket';
 
 const BACKEND_WS = 'ws://127.0.0.1:4000/ws';
@@ -13,8 +14,12 @@ const sock = createSocket(
   { policyVersion: () => meta.policyVersion, dnrRuleCount: () => meta.dnrRuleCount },
 );
 
-chrome.runtime.onMessage.addListener((m: { type?: string; msg?: ClientMsg; meta?: typeof meta }, _s, respond) => {
+chrome.runtime.onMessage.addListener((m: { type?: string; msg?: ClientMsg; meta?: typeof meta; urls?: string[] }, s, respond) => {
   if (m?.type === 'sa:send' && m.msg) respond({ sent: sock.send(m.msg) });
+  else if (m?.type === 'sa:classifyImgs' && s.id === chrome.runtime.id && !s.tab && Array.isArray(m.urls)) {
+    void Promise.all(m.urls.map((u) => classify(String(u)))).then((results) => respond({ results }));
+    return true;
+  }
   else if (m?.type === 'sa:meta' && m.meta) {
     const applied = m.meta.policyVersion !== meta.policyVersion;
     meta = m.meta;
@@ -25,3 +30,6 @@ chrome.runtime.onMessage.addListener((m: { type?: string; msg?: ClientMsg; meta?
 chrome.runtime.sendMessage({ type: 'sa:getMeta' })
   .then((r?: typeof meta) => { if (r) meta = r; })
   .catch(() => {});
+
+// Load the model when the document starts (cold load ~4 s, D45); images that arrive earlier stay blurred until it's ready.
+void loadModel().catch((e) => console.error('[ShieldArc] model load failed', e));

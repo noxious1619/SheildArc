@@ -10,7 +10,9 @@ const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|[a-z0-9-]+\.localhost)$/;
 // shortcut: allowlist is by host; tune it on the first real builds in Task 7.2.
 const ALLOW = new Set(['www.w3.org', 'w3.org', 'github.com', 'react.dev', 'reactjs.org', 'nextjs.org', 'tensorflow.org',
   'www.tensorflow.org', 'opensource.org', 'findahelpline.com', 'telemanas.mohfw.gov.in', 'schema.org', 'json-schema.org',
-  'developer.mozilla.org', 'fb.me', 'example.com']);
+  'developer.mozilla.org', 'fb.me', 'example.com',
+  // TF.js WebGL shader sources carry citation comments (GLSL text, never fetched).
+  'www.shadertoy.com', 'arxiv.org']);
 const URL_RE = /https?:\/\/([a-z0-9.-]+|\[[0-9a-f:]+\])(?::\d+)?/gi;
 
 const dirs = process.argv.length > 2 ? process.argv.slice(2) : DEFAULT_DIRS;
