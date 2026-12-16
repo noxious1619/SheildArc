@@ -29,7 +29,8 @@
   .box h4 { margin: 0 0 10px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
   .box li { margin: 6px 0; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; grid-column: 1 / -1; }
-  .grid figure { margin: 0; background: #fff; border-radius: 16px; padding: 10px; }
+  .grid figure { margin: 0; min-width: 0; background: #fff; border-radius: 16px; padding: 10px; }
+  .grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
   .grid figcaption { font: 13px/1.4 ui-monospace, Consolas, monospace; margin-top: 8px; }
   .expect-unsafe { color: #B42318; } .expect-safe { color: #067647; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { position: static; } }
