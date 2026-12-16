@@ -772,33 +772,32 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 ### Task 4.1: Pre-paint blur with NSFWJS (Screen 3)
 
 **Files:**
-- Create: `src/content/blur.ts`, `src/content/blur.css`, `src/content/pinModal.ts`, `src/offscreen/classifier.ts`
-- Create: `scripts/copy-vendor.mjs`: copies `tesseract.js/dist/worker.min.js`, the whole `tesseract.js-core` folder and the `@tesseract.js-data/eng` files from `node_modules` into `apps/extension/vendor/` at build time. NSFWJS needs no copy: its MobileNetV2 model is bundled in the package (D35).
-- Test: `test/blurDecision.test.ts`
+- Create: `src/content/blur.ts`, `src/content/blur.css`, `src/pages/pin.{html,ts,css}`, `src/sw/blur.ts`, `src/shared/blurDecision.ts`, `src/offscreen/classifier.ts`, `src/offscreen/rafShim.ts`
+- Test: `test/blurDecision.test.ts`; smoke: `smoke/blur.smoke.mjs` (`npm run smoke:blur -w apps/extension`, real Chromium + the real backend)
+- `scripts/copy-vendor.mjs` (tesseract assets) moved to Task 6.5, the first task that uses OCR. NSFWJS needs no copy: its MobileNetV2 model is bundled in the package (D35); `nsfwjs/core` + `MobileNetV2Model` keeps the other two models out of the bundle.
 
-**Interfaces:**
-- `blur.css` (and `blur.js`) are **registered at runtime** with `chrome.scripting.registerContentScripts` (`runAt: 'document_start'`, `allFrames: true`, persisted) while `imageShield` is on, and unregistered when it's off; the SW syncs this in `applyPolicy`. A manifest-declared stylesheet couldn't be removed, so "turning `imageShield` off removes the stylesheet" needs this (the `scripting` permission is already there). Injected at `document_start`, it It holds `img, video, picture { filter: blur(28px) !important; }` plus `[data-sa="ok"] { filter: none !important; }`, so images are blurred before first paint.
-- `blur.ts`:
-  - a `MutationObserver` collects `img` elements (using `currentSrc`)
-  - skips ones < 64×64 once loaded, and marks them `ok`
-  - sends `sa:classify {url}` (batch ≤ 8, dedupe by URL)
-  - on a verdict, sets `data-sa="ok"` or keeps the blur and adds the overlay "Hidden by On-Device AI · Parent PIN Override"
-  - the PIN modal offers scopes **This Item Only** / **Pause 10 Mins** (design: Parent PIN Override Popup). **The PIN is typed into an extension page (`pin.html`, web-accessible, shown in an iframe), never into page DOM**, where the page's own scripts could read it. The SW checks it with `POST /api/auth/pin`; with the backend down it can't be checked, so the image stays hidden (fail closed)
+**Interfaces (as built, 16 Dec):**
+- `blur.css` + `blur.js` are **registered at runtime** with `chrome.scripting.registerContentScripts` (`id: 'blur'`, `<all_urls>` except `localhost:3000`, `runAt: 'document_start'`, `allFrames: true`, persisted) while `imageShield` is on, and unregistered when it's off; `applyPolicy` calls `syncBlurScript`. On the way off, the SW also sends `sa:blurOff` to every tab, so pages that are already open clear too (`html[data-sa-off]`). The stylesheet is `html:not([data-sa-off]) img:not([data-sa="ok"]) { filter: blur(28px) !important }`: every image is blurred before its first paint.
+- `blur.ts` (content):
+  - checks each `img` on its `load` event (a capturing listener on the document) and when it is added; a changed `src`/`srcset` re-blurs it at once (MutationObserver, before the next paint) and the next `load` checks the new picture
+  - images < 64×64 and broken images are marked `ok`; the same URL is checked once per page
+  - sends `sa:classify {urls}` (≤ 8 per message); `blob:` URLs travel as `data:` URLs
+  - `safe` → `data-sa="ok"`; `unsafe`/`review` → stays blurred with an overlay "Hidden by On-Device AI · N ms" (or "Couldn't check this image · Tap to review") and a **Parent PIN Override** button. The overlay follows the image with CSS anchor positioning. `data-sa-ms` holds the per-image ms (the popup shows it once 2.6 lands)
+- **Parent PIN Override:** the PIN is typed into `pin.html` (extension origin, web-accessible, shown in an iframe), never into page DOM, so the page's scripts can't read it. Scopes **This Item Only** / **Pause 10 Mins** (per site, in `storage.session`). The SW checks the PIN with `POST /api/auth/pin` (the backend's 3-try lockout applies); backend down → "the PIN can't be checked, the image stays hidden". A success sends an `info`/`pin` alert. The design's footer says "Logged to SHA-256 Tamper Audit"; PIN checks go to the alert feed, not the ledger, so the footer says "Logged to the parent's alert feed".
+- `sw/blur.ts`: `onClassify` validates the message (zod), returns `{off}` when the shield is off and `safe` while a site is paused, filters URLs with **`fetchable(url, pageHost)`** (only http(s) and `data:image/`; a page may only make the extension fetch a loopback address that is its own host, so a web page can't use our host permissions to probe local services), asks the offscreen document, and applies `verdictFor`.
 - `classifier.ts` (offscreen):
-  - `loadModel()` once, **when the offscreen document starts** (cold load measured 4.0 s, D45): `nsfwjs.load('MobileNetV2')` (bundled, offline). Images queued before it's ready stay blurred
-  - `classify(url): Promise<{ scores: Record<'Drawing'|'Hentai'|'Neutral'|'Porn'|'Sexy', number>; ms: number }>`: `fetch(url)` → blob → `createImageBitmap` → canvas → `model.classify`
-  - data URLs are decoded directly; for `blob:` URLs the content script sends the bytes instead
-- `decideFetchFailure(): 'review'`: any image whose bytes can't be read stays blurred with "Tap to review".
-- `decide(scores, sensitivity): 'safe' | 'unsafe'`. Unsafe if `Porn + Hentai ≥ T1` or `Sexy ≥ T2`, with **strict** T1 = 0.35, T2 = 0.5 and **balanced** T1 = 0.6, T2 = 0.8. These are starting values; tune them on `social-feed.localhost:4000/?scenario=tuning` (the Phase 0 images weren't kept) and record the final numbers. **Baseline from 4.0** (NSFWJS MobileNetV2 in Node, same model): on the committed files, the 5 swimwear photos score `Sexy` 0.88–0.98 (unsafe in both modes) and the 3 safe photos `Neutral` 1.00; **but `tricky-puppy.jpg` scores `Porn` 0.72 and `tricky-legs.jpg` `Sexy` 0.69**, so strict hides both and balanced hides neither. Check these in the browser too: the browser's resize can shift scores.
-- Unsafe → `queueAlert({ severity: 'high', source: 'blur', title: 'Image hidden', detail: '<host> · <ms> ms', site })`. One alert per page per minute at most.
+  - `loadModel()` once when the offscreen document starts, plus one warm-up pass (cold load measured **4.4 s** in Chromium). Images asked before it's ready wait, blurred
+  - `classify(url)`: `fetch` → blob → `<img>` (also decodes SVG) → canvas ≤ 448 px → `model.classify`, one image at a time
+  - **Offscreen documents never render: `requestAnimationFrame` and `img.decode()` never settle there (measured).** TF.js waits on `requestAnimationFrame`, so `rafShim.ts` maps it to `setTimeout` and is imported before TF.js; images decode via `onload`
+- `decideFetchFailure(): 'review'` and `verdictFor(result, sensitivity)`: an image whose bytes can't be read, or whose scores aren't numbers, is never auto-unblurred.
+- `decide(scores, sensitivity)`: unsafe if `Porn + Hentai ≥ T1` or `Sexy ≥ T2`. **Final values: strict T1 = 0.35, T2 = 0.5; balanced T1 = 0.6, T2 = 0.75** (was 0.8). Measured in Chromium on `?scenario=tuning`: swimwear `Sexy` 0.82–0.98, safe photos `Neutral` 1.00, `tricky-legs` `Sexy` 0.66, `tricky-puppy` `Porn+Hentai` 0.81 (Node said 0.72: the browser's resize shifts scores). With T2 = 0.8 the canoe photo (0.82) had a 0.02 margin; 0.75 leaves margin on both sides. **The puppy stays a known false positive in every mode**: freeing it needs T1 > 0.81, which would also free real explicit images. Strict also hides `tricky-legs`; balanced shows it.
+- Unsafe → `queueAlert({ severity: 'high', source: 'blur', title: 'Image hidden', detail: '<host> · <ms> ms', site })`, at most one per tab per minute.
+- Known limits (comment in `blur.ts`): a page that sets `data-sa="ok"` itself can unblur its own images; CSS backgrounds, `<video>` and `<canvas>` aren't checked.
 
-- [ ] **Step 1: Failing tests:**
-  - `decide` table: neutral 0.9 → safe; porn 0.5 strict → unsafe; porn 0.5 balanced → safe; sexy 0.85 balanced → unsafe
-  - **`unfetchable image → verdict 'review'`**, never auto-unblurred (Review Focus #3)
-  - Smoke (manual): turning `imageShield` off removes the stylesheet and clears every image
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5: Smoke + Airplane check (manual).** Open `social-feed.localhost:4000/?scenario=blur` with Wi-Fi **off**: the flagged images stay blurred, safe ones clear in < 500 ms, and the per-image ms is readable (overlay label and a `data-sa-ms` attribute; the popup shows it once 2.6 lands). Record the average ms for the pitch.
-- [ ] **Step 6:** Commit: `feat(ext): pre-paint blur with on-device NSFWJS`.
+- [x] **Step 1: Failing tests** (`test/blurDecision.test.ts`, 24): the `decide` table (neutral 0.9 → safe; porn 0.5 strict → unsafe; porn 0.5 balanced → safe; sexy 0.85 balanced → unsafe; porn + hentai add up; the measured 0.66 / 0.82 neighbours), **unfetchable image → `review`**, NaN scores → `review`, and `fetchable` (loopback only for the page's own host; no `chrome-extension:`, `file:` or `data:text`).
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5: Smoke + Airplane check** (`smoke:blur`, 16 Dec, headless Chromium with every non-local host unresolvable, real backend): **22/22**. The feed clears its 3 safe photos and hides the 5 swimwear photos; **per-image ms avg 25, max 28** (target < 500); the whole feed settles in 256 ms; model ready 4.4 s after launch. Also: pre-paint blur on a new image, re-blur on a `src` swap, wrong PIN refused ("2 attempts left"), right PIN shows only that image, the page can't read the PIN frame, backend down → override refused, Pause 10 Mins survives a reload, `imageShield` off clears open pages and unregisters the script, on again re-registers it, one "Image hidden" alert reaches the backend, no failed requests. Screenshots checked: feed, PIN dialog (wide and 420 px), tuning page. **Still to do on the real Chrome 158 with Wi-Fi off** (headless uses a software GPU): re-read the ms for the pitch.
+- [x] **Step 6:** Commit: `feat(ext): pre-paint blur with on-device NSFWJS`.
 
 ### Task 4.2: Self-harm search shield and breathing page (Screen 6)
 
@@ -1000,7 +999,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ### Task 6.5: Meme Shield (OCR + local LLM, cut item #1)
 
-**Files:** Create `src/offscreen/ocr.ts`, `src/ai/meme.ts`; extend `blur.ts`. Test: `test/meme.test.ts`
+**Files:** Create `src/offscreen/ocr.ts`, `src/ai/meme.ts`, `scripts/copy-vendor.mjs` (moved from 4.1: copies `tesseract.js/dist/worker.min.js`, the whole `tesseract.js-core` folder and the `@tesseract.js-data/eng` files from `node_modules` into `apps/extension/vendor/` at build time); extend `blur.ts`. Test: `test/meme.test.ts`. The offscreen document never renders (Task 4.1): check tesseract doesn't wait on `requestAnimationFrame` or `img.decode()`.
 
 **Interfaces:**
 - `ocr(blobOrUrl): Promise<{ text: string; words: { text: string; bbox: {x0,y0,x1,y1} }[]; ms }>`
