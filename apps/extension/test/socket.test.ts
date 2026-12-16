@@ -25,10 +25,12 @@ test('sends hello then heartbeat every 10 s, carrying policyVersion and dnrRuleC
   const ws = FakeWS.all[0]!;
   ws.open();
   expect(ws.sent[0]).toEqual({ type: 'hello', client: 'extension', policyVersion: 7 });
-  vi.advanceTimersByTime(10_000);
+  // A beat right after hello, so the backend sees the extension online at once after a (re)connect
   expect(ws.sent[1]).toMatchObject({ type: 'heartbeat', policyVersion: 7, dnrRuleCount: 3 });
+  vi.advanceTimersByTime(10_000);
+  expect(ws.sent[2]).toMatchObject({ type: 'heartbeat', policyVersion: 7, dnrRuleCount: 3 });
   vi.advanceTimersByTime(20_000);
-  expect(ws.sent).toHaveLength(4);
+  expect(ws.sent).toHaveLength(5);
 });
 
 test('reconnects after close with 1 s, 2 s, 5 s, 5 s backoff', () => {

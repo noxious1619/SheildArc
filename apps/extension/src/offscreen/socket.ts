@@ -30,6 +30,7 @@ export function createSocket(
     ws.onopen = () => {
       attempt = 0;
       raw({ type: 'hello', client: 'extension', policyVersion: meta.policyVersion() });
+      beat(); // only heartbeats prove the extension is alive: don't leave it "offline" for 10 s after a reconnect
       heartbeat = setInterval(beat, HEARTBEAT_MS);
       onStatus(true);
     };

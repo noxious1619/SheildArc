@@ -69,7 +69,8 @@ while (!seen.hello && Date.now() - t0 < 15000) await sleep(200);
 check('offscreen socket sends hello', seen.hello > 0, `${Date.now() - t0} ms after load`);
 await sleep(21000);
 const hb = seen.heartbeat;
-check('heartbeat every ~10 s', hb.length >= 2 && Math.abs(hb[1] - hb[0] - 10000) < 1500, `${hb.length} beats, gap ${hb[1] - hb[0]} ms`);
+const gap = hb.at(-1) - hb.at(-2); // the last two are regular beats (the first come at connect and after the first apply)
+check('heartbeat every ~10 s', hb.length >= 3 && Math.abs(gap - 10000) < 1500, `${hb.length} beats, gap ${gap} ms`);
 
 const page = await ctx.newPage();
 const blockedUrl = () => page.url().startsWith(`chrome-extension://${extId}/blocked.html`);
