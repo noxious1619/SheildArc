@@ -770,13 +770,13 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - Test: `test/blurDecision.test.ts`
 
 **Interfaces:**
-- `blur.css` is injected via the manifest at `document_start`. It holds `img, video, picture { filter: blur(28px) !important; }` plus `[data-sa="ok"] { filter: none !important; }`, so images are blurred before first paint.
+- `blur.css` (and `blur.js`) are **registered at runtime** with `chrome.scripting.registerContentScripts` (`runAt: 'document_start'`, `allFrames: true`, persisted) while `imageShield` is on, and unregistered when it's off; the SW syncs this in `applyPolicy`. A manifest-declared stylesheet couldn't be removed, so "turning `imageShield` off removes the stylesheet" needs this (the `scripting` permission is already there). Injected at `document_start`, it It holds `img, video, picture { filter: blur(28px) !important; }` plus `[data-sa="ok"] { filter: none !important; }`, so images are blurred before first paint.
 - `blur.ts`:
   - a `MutationObserver` collects `img` elements (using `currentSrc`)
   - skips ones < 64×64 once loaded, and marks them `ok`
   - sends `sa:classify {url}` (batch ≤ 8, dedupe by URL)
   - on a verdict, sets `data-sa="ok"` or keeps the blur and adds the overlay "Hidden by On-Device AI · Parent PIN Override"
-  - the PIN modal offers scopes **This Item Only** / **Pause 10 Mins** (design: Parent PIN Override Popup)
+  - the PIN modal offers scopes **This Item Only** / **Pause 10 Mins** (design: Parent PIN Override Popup). **The PIN is typed into an extension page (`pin.html`, web-accessible, shown in an iframe), never into page DOM**, where the page's own scripts could read it. The SW checks it with `POST /api/auth/pin`; with the backend down it can't be checked, so the image stays hidden (fail closed)
 - `classifier.ts` (offscreen):
   - `loadModel()` once, **when the offscreen document starts** (cold load measured 4.0 s, D45): `nsfwjs.load('MobileNetV2')` (bundled, offline). Images queued before it's ready stay blurred
   - `classify(url): Promise<{ scores: Record<'Drawing'|'Hentai'|'Neutral'|'Porn'|'Sexy', number>; ms: number }>`: `fetch(url)` → blob → `createImageBitmap` → canvas → `model.classify`
@@ -790,7 +790,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - **`unfetchable image → verdict 'review'`**, never auto-unblurred (Review Focus #3)
   - Smoke (manual): turning `imageShield` off removes the stylesheet and clears every image
 - [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5: Smoke + Airplane check (manual).** Open `social-feed.localhost:4000/?scenario=blur` with Wi-Fi **off**: the flagged images stay blurred, safe ones clear in < 500 ms, and the popup shows the per-image ms. Record the average ms for the pitch.
+- [ ] **Step 5: Smoke + Airplane check (manual).** Open `social-feed.localhost:4000/?scenario=blur` with Wi-Fi **off**: the flagged images stay blurred, safe ones clear in < 500 ms, and the per-image ms is readable (overlay label and a `data-sa-ms` attribute; the popup shows it once 2.6 lands). Record the average ms for the pitch.
 - [ ] **Step 6:** Commit: `feat(ext): pre-paint blur with on-device NSFWJS`.
 
 ### Task 4.2: Self-harm search shield and breathing page (Screen 6)
