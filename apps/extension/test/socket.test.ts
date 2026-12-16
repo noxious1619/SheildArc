@@ -66,3 +66,14 @@ test('send returns false while disconnected and close stops reconnecting', () =>
   vi.advanceTimersByTime(60_000);
   expect(FakeWS.all).toHaveLength(1);
 });
+
+test('heartbeat() sends one beat now with the current meta (sync time after a policy apply), only while open', () => {
+  let v = 7;
+  const s = createSocket('ws://x', () => {}, () => {}, { policyVersion: () => v, dnrRuleCount: () => 3 }, FakeWS as never);
+  expect(s.heartbeat()).toBe(false);
+  const ws = FakeWS.all[0]!;
+  ws.open();
+  v = 8;
+  expect(s.heartbeat()).toBe(true);
+  expect(ws.sent.at(-1)).toMatchObject({ type: 'heartbeat', policyVersion: 8, dnrRuleCount: 3 });
+});

@@ -23,14 +23,14 @@ export function createSocket(
   let stopped = false;
 
   const raw = (m: ClientMsg) => ws.send(JSON.stringify(m));
+  const beat = () => raw({ type: 'heartbeat', at: new Date().toISOString(), policyVersion: meta.policyVersion(), dnrRuleCount: meta.dnrRuleCount() });
 
   function connect() {
     ws = new WS(url);
     ws.onopen = () => {
       attempt = 0;
       raw({ type: 'hello', client: 'extension', policyVersion: meta.policyVersion() });
-      heartbeat = setInterval(() => raw({ type: 'heartbeat', at: new Date().toISOString(),
-        policyVersion: meta.policyVersion(), dnrRuleCount: meta.dnrRuleCount() }), HEARTBEAT_MS);
+      heartbeat = setInterval(beat, HEARTBEAT_MS);
       onStatus(true);
     };
     ws.onmessage = (e) => {
@@ -52,6 +52,12 @@ export function createSocket(
     send(m: ClientMsg): boolean {
       if (ws.readyState !== 1) return false;
       raw(m);
+      return true;
+    },
+    /** One heartbeat now, e.g. right after a new policy is applied, so the backend can time the sync (Task 5.3). */
+    heartbeat(): boolean {
+      if (ws.readyState !== 1) return false;
+      beat();
       return true;
     },
     connected: () => ws.readyState === 1,

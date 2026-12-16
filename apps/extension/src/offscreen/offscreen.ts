@@ -15,7 +15,11 @@ const sock = createSocket(
 
 chrome.runtime.onMessage.addListener((m: { type?: string; msg?: ClientMsg; meta?: typeof meta }, _s, respond) => {
   if (m?.type === 'sa:send' && m.msg) respond({ sent: sock.send(m.msg) });
-  else if (m?.type === 'sa:meta' && m.meta) meta = m.meta;
+  else if (m?.type === 'sa:meta' && m.meta) {
+    const applied = m.meta.policyVersion !== meta.policyVersion;
+    meta = m.meta;
+    if (applied) sock.heartbeat(); // rules for a new version are live: tell the backend now, not at the next 10 s beat
+  }
 });
 
 chrome.runtime.sendMessage({ type: 'sa:getMeta' })
