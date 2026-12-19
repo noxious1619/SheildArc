@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest';
-import { actionsToPatch, clonePreset, KNOWN_SITES, policyPatchSchema, ruleActionsJsonSchema, ruleActionsSchema, type PolicyConfig, type RuleAction } from '../src';
+import { actionsToPatch, clonePreset, GUARD_IDS, KNOWN_SITES, policyPatchSchema, ruleActionsJsonSchema, ruleActionsSchema, type PolicyConfig, type RuleAction } from '../src';
 
 const policy = (preset: 'kid' | 'teen' | 'focus' | 'senior' = 'kid'): PolicyConfig => ({ version: 1, updatedAt: '2026-12-16T00:00:00.000Z', ...clonePreset(preset) });
 const run = (actions: RuleAction[], text: string, current = policy()) => actionsToPatch(current, actions, text);
+const GUARD_IDS_LIST = [...GUARD_IDS];
 const ALL = [0, 1, 2, 3, 4, 5, 6];
 
 describe('plan tests', () => {
@@ -24,8 +25,9 @@ describe('plan tests', () => {
   });
 
   test('time_limit instagram 45 days [0,6] → timer {instagram.com, 45, [0,6]}', () => {
+    // Since the #12 review, the Kid preset's every-day 30 min narrows to Mon–Fri (see 'review fixes').
     const r = run([{ action: 'time_limit', site: 'instagram.com', minutes: 45, days: [0, 6] }], 'Give 45 minutes of Instagram on weekends only');
-    expect(r.patch).toEqual({ timers: [{ domain: 'instagram.com', dailyLimitMin: 45, days: [0, 6] }] });
+    expect(r.patch.timers).toContainEqual({ domain: 'instagram.com', dailyLimitMin: 45, days: [0, 6] });
   });
 
   test('set_blur_strict → sensitivity strict + imageShield on', () => {
@@ -249,15 +251,21 @@ describe('safety (Review Focus #4)', () => {
     { action: 'guard_off', guard: 'imageShield' }, { action: 'guard_off', guard: 'selfHarmShield' }, { action: 'guard_off', guard: 'lookalikeShield' },
   ];
 
-  test('three guard_off without explicit wording → warning and empty patch', () => {
+  test('three guard_off without explicit wording → nothing applied, each one reported', () => {
     const r = run(three, 'relax the protections a bit');
     expect(r.patch).toEqual({});
     expect(r.summary).toEqual([]);
-    expect(r.warnings.join(' ')).toMatch(/guard/i);
+    expect(r.unsupported).toHaveLength(3);
   });
 
-  test('two guard_off are fine; three are fine with "turn off" in the text', () => {
-    expect(run(three.slice(0, 2), 'relax a bit').patch.guards).toBeDefined();
+  test('three guards named but no "turn off" wording → the more-than-2 backstop still refuses', () => {
+    const r = run(three, 'no image blur, no self-harm shield, no phishing banner');
+    expect(r.patch).toEqual({});
+    expect(r.warnings.join(' ')).toMatch(/3 guards/);
+  });
+
+  test('two named guard_off are fine; three are fine with "turn off" in the text', () => {
+    expect(run(three.slice(0, 2), 'no image blur and no self-harm shield').patch.guards).toBeDefined();
     expect(run(three, 'Turn off the image blur, the self-harm shield and the phishing banner').patch.guards).toBeDefined();
   });
 
@@ -292,5 +300,72 @@ describe('contract', () => {
     expect(ruleActionsSchema.safeParse({ actions: [{ action: 'delete_everything' }] }).success).toBe(false);
     expect(ruleActionsJsonSchema).not.toHaveProperty('$schema');
     expect(ruleActionsJsonSchema).toHaveProperty('properties.actions');
+  });
+});
+
+describe('review fixes (#12)', () => {
+  test('blocker: a weekend limit keeps the weekday limit (timers never overlap)', () => {
+    const r = run([{ action: 'time_limit', site: 'instagram.com', minutes: 45, days: [0, 6] }], 'Give 45 minutes of Instagram on weekends only');
+    expect(r.patch.timers).toEqual([
+      { domain: 'instagram.com', dailyLimitMin: 30, days: [1, 2, 3, 4, 5] },
+      { domain: 'instagram.com', dailyLimitMin: 45, days: [0, 6] },
+    ]);
+    expect(r.summary).toEqual(['Instagram limited to 45 min on Sat, Sun; 30 min stays on Mon, Tue, Wed, Thu, Fri']);
+  });
+
+  test('a limit covering every day of an older timer removes it; an every-day limit replaces all', () => {
+    const cur = policy();
+    cur.timers = [{ domain: 'instagram.com', dailyLimitMin: 30, days: [1, 2, 3, 4, 5] }, { domain: 'instagram.com', dailyLimitMin: 45, days: [0, 6] }];
+    const wk = run([{ action: 'time_limit', site: 'instagram', minutes: 60, days: [0, 6] }], 'make it 60 minutes of instagram on weekends', cur);
+    expect(wk.patch.timers).toEqual([{ domain: 'instagram.com', dailyLimitMin: 30, days: [1, 2, 3, 4, 5] }, { domain: 'instagram.com', dailyLimitMin: 60, days: [0, 6] }]);
+    const all = run([{ action: 'time_limit', site: 'instagram', minutes: 20 }], 'limit instagram to 20 minutes', cur);
+    expect(all.patch.timers).toEqual([{ domain: 'instagram.com', dailyLimitMin: 20 }]);
+  });
+
+  test('no two timers for one domain share a day, whatever the order of actions', () => {
+    const r = run([
+      { action: 'time_limit', site: 'instagram', minutes: 45, days: [0, 6] },
+      { action: 'time_limit', site: 'instagram', minutes: 10, days: [5, 6] },
+    ], 'Instagram 45 minutes at weekends, but only 10 on Friday and Saturday');
+    const days = r.patch.timers!.filter((t) => t.domain === 'instagram.com').flatMap((t) => t.days ?? ALL);
+    expect(new Set(days).size).toBe(days.length);
+    expect(r.patch.timers!.find((t) => t.days?.includes(6))!.dailyLimitMin).toBe(10);
+  });
+
+  test('medium: guard_off needs the guard named (or "turn off all"); otherwise it is ignored and reported', () => {
+    const r = run([{ action: 'guard_off', guard: 'selfHarmShield' }, { action: 'guard_off', guard: 'imageShield' }], 'my kid is older now');
+    expect(r.patch).toEqual({});
+    expect(r.unsupported).toEqual([
+      "Ignored turning off Self-Harm Shield: the request didn't ask for it",
+      "Ignored turning off Image Shield: the request didn't ask for it",
+    ]);
+  });
+
+  test('"turn off" alone does not switch off a guard the parent never named', () => {
+    const r = run([{ action: 'block_during', site: 'youtube', start: '21:00', end: '06:00' }, { action: 'guard_off', guard: 'imageShield' }], 'Turn off YouTube after 9 PM');
+    expect(r.patch.guards).toBeUndefined();
+    expect(r.unsupported).toEqual(["Ignored turning off Image Shield: the request didn't ask for it"]);
+  });
+
+  test('a named guard turns off; "turn off all the guards" turns off every one', () => {
+    expect(run([{ action: 'guard_off', guard: 'lookalikeShield' }], 'Turn off the phishing banner').patch.guards!.lookalikeShield).toBe(false);
+    expect(run([{ action: 'guard_off', guard: 'chatbotSupervisor' }], 'Unblock discord and turn off the chatbot supervisor').patch.guards!.chatbotSupervisor).toBe(false);
+    expect(run([{ action: 'guard_off', guard: 'imageShield' }], 'no more image blur please').patch.guards!.imageShield).toBe(false);
+    const all = run(GUARD_IDS_LIST.map((guard) => ({ action: 'guard_off' as const, guard })), 'Turn off all the guards');
+    expect(Object.values(all.patch.guards!).every((v) => v === false)).toBe(true);
+  });
+
+  test('guard_on never needs naming (it only adds protection)', () => {
+    const cur = policy('teen');
+    cur.guards.realityLens = false;
+    expect(run([{ action: 'guard_on', guard: 'realityLens' }], 'be safer when shopping', cur).patch.guards!.realityLens).toBe(true);
+  });
+
+  test('nit: lowercase "x" in ordinary text does not name X; a capital X, twitter or x.com does', () => {
+    const t = policy('teen');
+    expect(run([{ action: 'time_limit', site: 'x', minutes: 30 }], 'watch 6 x 30 min of maths', t).patch).toEqual({});
+    expect(run([{ action: 'time_limit', site: 'x', minutes: 30 }], 'Limit X to 30 minutes', t).patch.timers).toContainEqual({ domain: 'x.com', dailyLimitMin: 30 });
+    expect(run([{ action: 'block_site', site: 'x' }], 'block twitter', t).patch.blockedDomains).toBeDefined();
+    expect(run([{ action: 'block_site', site: 'x' }], 'block x.com', t).patch.blockedDomains).toBeDefined();
   });
 });

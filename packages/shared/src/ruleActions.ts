@@ -61,6 +61,21 @@ const GUARD_NAMES: Record<GuardId, string> = {
   imageShield: 'Image Shield', selfHarmShield: 'Self-Harm Shield', lookalikeShield: 'Lookalike Shield',
   chatbotSupervisor: 'Chatbot Supervisor', realityLens: 'Reality Lens', antiDoxxing: 'Anti-Doxxing',
 };
+/**
+ * What a parent may say for each guard. A `guard_off` goes through only if the request names that guard,
+ * or turns off every guard ("turn off all the guards"). Same idea as site naming (#12 review): the model
+ * can't drop a protection the parent never mentioned.
+ */
+const GUARD_WORDS: Record<GuardId, RegExp> = {
+  imageShield: /\b(image|images|blur|blurring|picture|pictures|photo|photos|nsfw)\b/,
+  selfHarmShield: /\b(self[\s-]?harm|crisis|suicide)\b/,
+  lookalikeShield: /\b(look[\s-]?alike|phishing|fake (?:site|sites|login)|scam)\b/,
+  chatbotSupervisor: /\b(supervisor|chat\s?bots?|ai chats?|companion)\b/,
+  realityLens: /\b(reality lens|dark[\s-]?patterns?)\b/,
+  antiDoxxing: /\b(anti[\s-]?dox+ing|dox+ing|personal (?:info|information|details))\b/,
+};
+const ALL_GUARDS_OFF = /\b(?:turn(?:ed|ing)?|switch(?:ed|ing)?)\s+off\s+(?:all|every|everything)\b|\bdisable\s+(?:all|every|everything)\b|\b(?:all|every)\s+(?:the\s+)?(?:guards|shields|protections?)\s+off\b/;
+
 /** Words that make removing blocks or guards a deliberate request (Review Focus #4). */
 const EXPLICIT = /\b(turn(?:ed|ing)?\s+(?:\w+\s+){0,3}off|switch(?:ed|ing)?\s+(?:\w+\s+){0,3}off|disable|unblock\s+(?:all|everything)|remove\s+(?:all|every|everything)|allow\s+(?:all|everything)|clear\s+(?:all|every))\b/;
 
@@ -117,7 +132,9 @@ function resolveSite(raw: string | undefined, text: string): SiteLookup {
   if (known) {
     const aliases = Object.entries(KNOWN_SITES).filter(([, v]) => v.domain === known.domain).map(([k]) => k);
     const domains = [known.domain, ...(EXTRA_DOMAINS[known.domain] ?? [])];
-    const named = aliases.some((a) => wholeWord(a).test(lowered)) || domains.some((x) => writtenDomain(x).test(lowered));
+    // A bare lowercase "x" is ordinary text ("6 x 30 min"): only a capital X counts for it (#12 review).
+    const named = aliases.some((a) => (a === 'x' ? /(?<![A-Za-z0-9-])X(?![A-Za-z0-9-])/.test(text) : wholeWord(a).test(lowered)))
+      || domains.some((x) => writtenDomain(x).test(lowered));
     return named ? { site: known } : { unnamed: known };
   }
   if (!DOMAIN_RE.test(d)) return { unknown: true };
@@ -142,6 +159,26 @@ const KEYS = ['guards', 'sensitivity', 'shortsHider', 'blockedDomains', 'timers'
 function upsert<T extends { domain: string }>(list: T[], entry: T): void {
   const i = list.findIndex((e) => e.domain === entry.domain);
   if (i >= 0) list[i] = entry; else list.push(entry);
+}
+
+/**
+ * Sets a timer without overlapping the domain's other timers (#12 review). The extension applies every
+ * timer whose days include today and the stricter one wins, so two timers on one day would silently
+ * cancel the looser limit. An every-day timer replaces all of the domain's timers; a timer for some days
+ * narrows the others to the rest of the week, and a timer left with no days is removed.
+ * Returns the domain's other timers that stay, for the summary.
+ */
+function setTimer(timers: SiteTimer[], t: SiteTimer): SiteTimer[] {
+  const newDays = t.days ?? ALL_DAYS;
+  const kept: SiteTimer[] = [];
+  const rest: SiteTimer[] = [];
+  for (const old of timers) {
+    if (old.domain !== t.domain) { rest.push(old); continue; }
+    const left = (old.days ?? ALL_DAYS).filter((d) => !newDays.includes(d));
+    if (left.length) kept.push({ ...old, days: left });
+  }
+  timers.splice(0, timers.length, ...rest, ...kept, t);
+  return kept;
 }
 
 /**
@@ -205,13 +242,19 @@ export function actionsToPatch(current: PolicyConfig, actions: RuleAction[], tex
           return null;
         }
         const days = normDays(a.days);
-        upsert(s.timers, { domain: site.domain, dailyLimitMin: minutes, ...(days ? { days } : {}) });
-        return { line: `${site.name} limited to ${minutes} min ${describeDays(days)}`, same: `${site.name} is already limited to ${minutes} min ${describeDays(days)}` };
+        const kept = setTimer(s.timers, { domain: site.domain, dailyLimitMin: minutes, ...(days ? { days } : {}) });
+        const stays = kept.map((t) => `; ${t.dailyLimitMin} min stays ${describeDays(t.days)}`).join('');
+        return { line: `${site.name} limited to ${minutes} min ${describeDays(days)}${stays}`, same: `${site.name} is already limited to ${minutes} min ${describeDays(days)}` };
       }
       case 'guard_on': case 'guard_off': {
         const g = guardIdSchema.safeParse(a.guard);
         if (!g.success) { warnings.push(`Skipped ${a.action}: it needs one of ${GUARD_IDS.join(', ')}.`); return null; }
         const on = a.action === 'guard_on';
+        const lower = text.toLowerCase();
+        if (!on && !GUARD_WORDS[g.data].test(lower) && !ALL_GUARDS_OFF.test(lower)) {
+          unsupported.push(`Ignored turning off ${GUARD_NAMES[g.data]}: the request didn't ask for it`);
+          return null;
+        }
         s.guards[g.data] = on;
         return { line: `${GUARD_NAMES[g.data]} turned ${on ? 'on' : 'off'}`, same: `${GUARD_NAMES[g.data]} is already ${on ? 'on' : 'off'}` };
       }
