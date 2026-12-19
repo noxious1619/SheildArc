@@ -740,14 +740,14 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [x] **Step 5:** Commit: `feat(windows): lock, unlock and verify scripts`.
 
 **Changed while building (Task 3.1, 19 Dec), plan check first:**
-- **Never clobbers existing policies.** List entries go to the next free index, not `\1`/`\2`. `state.json` records every value set and its earlier value, every entry added, and each adapter's earlier DNS. `unlock.ps1` restores those, removes only its own entries, and removes a key only if it's left empty. Without `state.json` it removes only values equal to ShieldArc's. Running `lock.ps1` twice is safe.
+- **Never clobbers existing policies.** List entries go to the next free index, not `\1`/`\2`. The lock record (`HKLM\SOFTWARE\ShieldArc` `LockState`, admin-only) holds every value set and its earlier value, every entry added, and each adapter's earlier DNS. `unlock.ps1` restores those, removes only its own entries, and removes a key only if it's left empty. Without a record it removes only values equal to ShieldArc's. Running `lock.ps1` twice is safe.
 - `policy-spec.ps1` holds the values once for all three scripts; `verify.ps1` uses the backend's `isPolicyLocked` rule plus `chrome://settings/reset`.
 - `-WhatIf` dry runs on both scripts. Both refuse to run without admin (exit 1).
-- **Security review fixes:**
-  - The state folder is admin/SYSTEM only.
-  - A state file not owned by them is ignored, and every entry is checked against the spec, so a state file the child planted can't make an admin script write other values.
-  - `unlock.ps1` sends the PIN only to a port-4000 listener running as the same Windows user.
-- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 17/17, including a planted hostile state file, a junction planted as the state folder (moved aside, never followed) and a hardlinked state file (refused). Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without `state.json`.
+- **Security review fixes (three rounds):**
+  - The lock record moved from `C:\ProgramData\ShieldArc\state.json` (Standard users can create folders there, so it could be planted, junctioned or raced) to `HKLM\SOFTWARE\ShieldArc`, which only admins can write.
+  - Every entry is still checked against the spec.
+  - `unlock.ps1` sends the PIN only after checking, right before the send, that every listener on `127.0.0.1:4000` runs as the same Windows user.
+- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 14/14, including a planted hostile lock record. Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without `state.json`.
 - Steps 2–4 (admin run, Chrome restart checks, `policyLocked: true`, unlock with the PIN and graceful pause) are for the guided session on the demo laptop.
 
 ### Task 3.2: Live tamper drills

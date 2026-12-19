@@ -6,14 +6,14 @@
 .NOTES
   First asks for the Parent PIN and starts a 5-minute graceful pause on the backend, so removing the lock doesn't
   raise a tamper alert. Backend down or wrong PIN: it warns and continues (the tamper alert that may follow is
-  expected). Then it removes exactly what lock.ps1 recorded in state.json and puts back any earlier values.
-  With no state.json it removes only entries that hold ShieldArc's own values.
-  -Root, -StateFile and -NoPause are for testing against a throwaway key only.
+  expected). Then it removes exactly what lock.ps1 recorded (HKLM\SOFTWARE\ShieldArc) and puts back any earlier
+  values. With no record it removes only entries that hold ShieldArc's own values.
+  -Root, -StateKey and -NoPause are for testing against a throwaway key only.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
   [string]$Root = 'HKLM:\SOFTWARE\Policies',
-  [string]$StateFile = (Join-Path $env:ProgramData 'ShieldArc\state.json'),
+  [string]$StateKey = 'HKLM:\SOFTWARE\ShieldArc',
   [switch]$NoPause,
   [string]$Backend = 'http://127.0.0.1:4000'
 )
@@ -68,10 +68,8 @@ function Remove-EmptyKey([string]$Path) {
   }
 }
 
-$real = $Root -like 'HKLM:*'
-if ($real -and -not $WhatIfPreference) { Initialize-StateDir (Split-Path $StateFile) } # a planted folder is moved aside, never read
-if (Test-Path $StateFile) {
-  $st = Read-State $StateFile -CheckOwner:$real
+if (Test-State $StateKey) {
+  $st = Read-State $StateKey
   foreach ($v in @($st.values)) { Restore-Value (Join-Path $Root $v.key) $v.name $v.prior }
   foreach ($e in @($st.lists)) {
     $path = Join-Path $Root $e.key
@@ -85,7 +83,7 @@ if (Test-Path $StateFile) {
     }
   }
 } else {
-  Write-Warning "No ${StateFile}: removing only entries that hold ShieldArc's own values."
+  Write-Warning "No lock record in ${StateKey}: removing only entries that hold ShieldArc's own values."
   foreach ($v in $PolicyValues) {
     $path = Join-Path $Root $v.Key
     if ((Get-PolicyValue $path $v.Name) -eq $v.Value) { Restore-Value $path $v.Name $null }
@@ -101,6 +99,6 @@ if (Test-Path $StateFile) {
 foreach ($l in $PolicyLists) { Remove-EmptyKey (Join-Path $Root $l.Key) }
 Remove-EmptyKey (Join-Path $Root 'Google\Chrome')
 Remove-EmptyKey (Join-Path $Root 'Microsoft\Edge')
-if ((Test-Path $StateFile) -and $PSCmdlet.ShouldProcess($StateFile, 'remove')) { Remove-Item $StateFile }
+if ((Test-State $StateKey) -and $PSCmdlet.ShouldProcess($StateKey, 'remove the lock record')) { Remove-State $StateKey }
 if ($WhatIfPreference) { Write-Host 'Dry run (-WhatIf): nothing was changed.' }
 else { Write-Host 'ShieldArc lock removed. Reload chrome://policy or restart Chrome.' }

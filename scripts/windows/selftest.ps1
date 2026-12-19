@@ -4,17 +4,17 @@
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\windows\selftest.ps1
 .NOTES
-  Covers: existing entries and values kept and restored, a second lock run, -WhatIf, and unlock with no state.json.
+  Covers: existing entries and values kept and restored, a second lock run, -WhatIf, a planted lock record, and unlock with no record.
   The real HKLM run, the PIN prompt and DNS are checked by hand in the drills (README).
 #>
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $root = 'HKCU:\Software\ShieldArcSelfTest\Policies'
-$state = Join-Path ([IO.Path]::GetTempPath()) "shieldarc-selftest-$PID.json"
+$state = 'HKCU:\Software\ShieldArcSelfTest\State' # stands in for HKLM\SOFTWARE\ShieldArc
 $script:fails = 0
 function Check([string]$Name, [bool]$Ok) { Write-Host ('{0}  {1}' -f $(if ($Ok) { 'PASS' } else { 'FAIL' }), $Name); if (-not $Ok) { $script:fails++ } }
 function Verify([string]$Expect) { & powershell -NoProfile -ExecutionPolicy Bypass -File "$here\verify.ps1" -Expect $Expect -Root $root *> $null; return $LASTEXITCODE }
-function Run([string]$Script, [string[]]$More = @()) { & powershell -NoProfile -ExecutionPolicy Bypass -File "$here\$Script" -Root $root -StateFile $state @More *> $null; return $LASTEXITCODE }
+function Run([string]$Script, [string[]]$More = @()) { & powershell -NoProfile -ExecutionPolicy Bypass -File "$here\$Script" -Root $root -StateKey $state @More *> $null; return $LASTEXITCODE }
 function Val([string]$Key, [string]$Name) { $p = Join-Path $root $Key; if (Test-Path $p) { (Get-Item $p).GetValue($Name, $null) } }
 
 Remove-Item 'HKCU:\Software\ShieldArcSelfTest' -Recurse -ErrorAction SilentlyContinue
@@ -38,51 +38,26 @@ try {
 
   Run 'lock.ps1' | Out-Null
   $names = (Get-Item "$root\Google\Chrome\URLBlocklist").GetValueNames()
-  $rec = Get-Content $state -Raw | ConvertFrom-Json
+  $rec = (Get-Item $state).GetValue('LockState') | ConvertFrom-Json
   Check 'a second lock adds nothing and still remembers the earlier Incognito value (2)' ($names.Count -eq 3 -and (@($rec.values) | Where-Object name -eq 'IncognitoModeAvailability').prior -eq 2)
 
   Check 'unlock exits 0' ((Run 'unlock.ps1' @('-NoPause')) -eq 0)
   Check 'unlocked: verify -Expect Unlocked exits 0' ((Verify 'Unlocked') -eq 0)
   Check 'earlier values come back: Incognito 2, entry 1 example.com, Edge homepage policy' ((Val 'Google\Chrome' 'IncognitoModeAvailability') -eq 2 -and (Val 'Google\Chrome\URLBlocklist' '1') -eq 'example.com' -and (Val 'Microsoft\Edge' 'HomepageLocation') -eq 'https://example.com')
-  Check 'values lock.ps1 created are gone; state.json removed' ($null -eq (Val 'Google\Chrome' 'BrowserGuestModeEnabled') -and -not (Test-Path "$root\Microsoft\Edge\URLBlocklist") -and -not (Test-Path $state))
+  Check 'values lock.ps1 created are gone; the lock record removed' ($null -eq (Val 'Google\Chrome' 'BrowserGuestModeEnabled') -and -not (Test-Path "$root\Microsoft\Edge\URLBlocklist") -and -not (Test-Path $state))
 
-  # A planted state.json (security review): entries outside the spec are ignored, nothing else is written
+  # A planted lock record (security review; in HKLM only admins can write it): entries outside the spec are ignored
   @{ values = @(@{ key = '..\..\Evil'; name = 'Run'; prior = 1 }, @{ key = 'Google\Chrome'; name = 'IncognitoModeAvailability'; prior = 'calc.exe' })
      lists = @(@{ key = 'Google\Chrome\URLBlocklist'; name = '1'; value = 'example.com' }, @{ key = '..\Evil'; name = '1'; value = '*' })
-     dns = @(@{ ifIndex = 999999; name = 'x'; prior = @('6.6.6.6') }) } | ConvertTo-Json -Depth 4 | Set-Content $state
+     dns = @(@{ ifIndex = 999999; name = 'x'; prior = @('6.6.6.6') }) } | ConvertTo-Json -Depth 4 | ForEach-Object { New-Item $state -Force | Out-Null; New-ItemProperty $state -Name 'LockState' -Value $_ | Out-Null }
   Run 'unlock.ps1' @('-NoPause') | Out-Null
-  Check 'a planted state.json: only spec entries are used (no Evil key, admin entry 1 kept, no bad prior written)' (-not (Test-Path 'HKCU:\Software\ShieldArcSelfTest\Evil') -and -not (Test-Path "$root\..\Evil") -and (Val 'Google\Chrome\URLBlocklist' '1') -eq 'example.com' -and (Val 'Google\Chrome' 'IncognitoModeAvailability') -eq 2)
+  Check 'a planted lock record: only spec entries are used (no Evil key, admin entry 1 kept, no bad prior written)' (-not (Test-Path 'HKCU:\Software\ShieldArcSelfTest\Evil') -and -not (Test-Path "$root\..\Evil") -and (Val 'Google\Chrome\URLBlocklist' '1') -eq 'example.com' -and (Val 'Google\Chrome' 'IncognitoModeAvailability') -eq 2)
 
   Run 'lock.ps1' | Out-Null
-  Remove-Item $state
-  Check 'no state.json: unlock still removes ShieldArc values and keeps the rest' ((Run 'unlock.ps1' @('-NoPause')) -eq 0 -and (Verify 'Unlocked') -eq 0 -and (Val 'Google\Chrome\URLBlocklist' '1') -eq 'example.com')
+  Remove-Item $state -Recurse
+  Check 'no lock record: unlock still removes ShieldArc values and keeps the rest' ((Run 'unlock.ps1' @('-NoPause')) -eq 0 -and (Verify 'Unlocked') -eq 0 -and (Val 'Google\Chrome\URLBlocklist' '1') -eq 'example.com')
 } finally {
   Remove-Item 'HKCU:\Software\ShieldArcSelfTest' -Recurse -ErrorAction SilentlyContinue
-  Remove-Item $state -ErrorAction SilentlyContinue
 }
-# State folder safety: a junction the child planted is moved aside (never followed), the fresh folder is
-# Administrators + SYSTEM only, and a hardlinked state file is refused. In a temp folder, no admin needed.
-. "$here\policy-spec.ps1"
-$base = Join-Path ([IO.Path]::GetTempPath()) "shieldarc-selftest-dir-$PID"
-New-Item $base -ItemType Directory | Out-Null
-$aside = @()
-try {
-  $target = Join-Path $base 'victim'; New-Item $target -ItemType Directory | Out-Null
-  $dir = Join-Path $base 'ShieldArc'
-  cmd /c mklink /J "$dir" "$target" | Out-Null
-  Initialize-StateDir $dir 3>$null
-  $aside = @(Get-ChildItem $base -Force | Where-Object Name -like 'ShieldArc.untrusted-*')
-  Check 'a planted junction is moved aside, not followed' ($aside.Count -eq 1 -and (Test-IsLink $aside[0].FullName) -and -not (Get-Acl $target).AreAccessRulesProtected)
-  $sids = @((Get-Acl $dir).Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
-  Check 'the fresh state folder is Administrators + SYSTEM only (not inherited)' (-not (Test-IsLink $dir) -and ($sids -join ',') -eq 'S-1-5-18,S-1-5-32-544' -and (Get-Acl $dir).AreAccessRulesProtected)
-  $f = Join-Path $target 'real.txt'; 'x' | Set-Content $f
-  $hl = Join-Path $base 'hl.json'; cmd /c mklink /H "$hl" "$f" | Out-Null
-  Check 'a hardlinked state file is refused' (-not (Test-TrustedFile $hl))
-} finally {
-  if (Test-Path (Join-Path $base 'ShieldArc')) { icacls (Join-Path $base 'ShieldArc') /grant "${env:USERNAME}:(F)" | Out-Null } # we own it but left ourselves out
-  foreach ($a in $aside) { cmd /c rmdir "$($a.FullName)" } # removes the junction only
-  Remove-Item $base -Recurse -Force -ErrorAction SilentlyContinue
-}
-
 if ($script:fails) { Write-Host "selftest: $script:fails failed"; exit 1 }
 Write-Host 'selftest: all passed'

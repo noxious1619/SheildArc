@@ -7,15 +7,15 @@
 .NOTES
   Writes only the values in policy-spec.ps1, never DeveloperToolsAvailability. List entries go to the next free
   index, so existing entries are kept. Everything it changes, and the value that was there before, is recorded in
-  %ProgramData%\ShieldArc\state.json so unlock.ps1 undoes exactly that. Running it twice is safe.
+  HKLM\SOFTWARE\ShieldArc (LockState, admin-only) so unlock.ps1 undoes exactly that. Running it twice is safe.
   On a dev laptop: only for drills and rehearsal, then unlock.ps1 straight after (D19).
-  -Root and -StateFile are for testing against a throwaway key only.
+  -Root and -StateKey are for testing against a throwaway key only.
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
   [switch]$EnableFamilyDns,
   [string]$Root = 'HKLM:\SOFTWARE\Policies',
-  [string]$StateFile = (Join-Path $env:ProgramData 'ShieldArc\state.json')
+  [string]$StateKey = 'HKLM:\SOFTWARE\ShieldArc'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'policy-spec.ps1')
@@ -26,9 +26,7 @@ if ($Root -like 'HKLM:*' -and -not (Test-IsAdmin) -and -not $WhatIfPreference) {
 }
 
 # Earlier record (a second run must not record our own values as "what was there before").
-$real = $Root -like 'HKLM:*'
-if ($real -and -not $WhatIfPreference) { Initialize-StateDir (Split-Path $StateFile) } # before reading anything in it
-$st = Read-State $StateFile -CheckOwner:$real
+$st = Read-State $StateKey
 
 foreach ($v in $PolicyValues) {
   $path = Join-Path $Root $v.Key
@@ -71,8 +69,7 @@ if ($EnableFamilyDns) {
 }
 
 if (-not $WhatIfPreference) {
-  if (-not $real) { New-Item (Split-Path $StateFile) -ItemType Directory -Force | Out-Null }
-  $st | ConvertTo-Json -Depth 4 | Set-Content $StateFile -Encoding UTF8
+  Write-State $StateKey $st
 }
 if ($WhatIfPreference) { Write-Host 'Dry run (-WhatIf): nothing was changed.' }
 else { Write-Host 'ShieldArc lock applied. Reload chrome://policy or restart Chrome.' }

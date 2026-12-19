@@ -34,26 +34,22 @@ Add `-WhatIf` to `lock.ps1` or `unlock.ps1` for a dry run that lists every chang
 ### Safe on a machine that already has policies
 
 - List entries go to the next free index; existing entries are never overwritten.
-- `%ProgramData%\ShieldArc\state.json` records each value `lock.ps1` set and the value that was there before. It also records each list entry it added, and each adapter's earlier DNS.
+- The lock record (`HKLM\SOFTWARE\ShieldArc`, value `LockState`) holds each value `lock.ps1` set and the value that was there before. It also holds each list entry it added, and each adapter's earlier DNS.
 - `unlock.ps1` restores the earlier values and removes only its own entries (and only if they still hold its value). It removes a key only if that key is left empty.
 - Running `lock.ps1` twice is safe.
-- If `state.json` is missing, `unlock.ps1` removes only the values that equal ShieldArc's own.
+- If the lock record is missing, `unlock.ps1` removes only the values that equal ShieldArc's own.
 - `DeveloperToolsAvailability` is never written. `verify.ps1` warns if anything else set it.
 
 ### Hardening (security review, 19 Dec)
 
-- **The state file can't steer the scripts.** A Standard user can create folders in `C:\ProgramData`, so a child could plant `state.json` before the first lock. To stop that:
-  - `lock.ps1` creates `%ProgramData%\ShieldArc` for Administrators and SYSTEM only;
-  - a state file not owned by them is ignored;
-  - every entry must name one of the values above, earlier values must be whole numbers, and DNS entries must be IP addresses on an existing adapter.
-
-  - if that folder already exists as a junction or another link, or isn't owned by Administrators, it is renamed aside and never followed, and a fresh folder is created with the restricted ACL in one step;
-  - a state file that is a link or a hardlink is ignored.
-
-  `selftest.ps1` plants a hostile file, a junction and a hardlink to check this.
+- **The lock record can't be planted.**
+  - It lives under `HKLM\SOFTWARE`, where Standard users (the child) can only read. So it can't be planted or swapped, and there are no file links to follow.
+  - Every entry is still checked against the policy spec: it can name only ShieldArc's own values, earlier values must be whole numbers, and DNS entries must be IP addresses on an existing adapter.
+  - An earlier version kept `state.json` in `C:\ProgramData`, where Standard users can create folders. Two review rounds of junction and race fixes there were replaced by this.
+  - `selftest.ps1` plants a hostile record to check the spec filter.
 - **The PIN goes only to the real backend.** Right before sending, `unlock.ps1` checks every IPv4 and IPv6 listener on `127.0.0.1:4000`. It sends the PIN only if all of them run as the same Windows user as the unlocking admin. A program the child started while the backend was down runs as the child, so `unlock.ps1` refuses, warns and continues without the pause.
 - **Known limit:** a program running as the parent's own account could still pose as the backend, and a tiny race remains between the check and the send (see "Fake backend on :4000" in Task 7.1).
-- Started from a PowerShell 7 window, Windows PowerShell can't load its own `Get-Acl`. `policy-spec.ps1` drops PowerShell 7's module folders for its own process.
+- Started from a PowerShell 7 window, Windows PowerShell can fail to load its own built-in modules. `policy-spec.ps1` drops PowerShell 7's module folders for its own process.
 
 ## Manual checks after locking (restart Chrome first)
 
