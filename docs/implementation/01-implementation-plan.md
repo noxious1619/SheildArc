@@ -1061,7 +1061,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 ### Task 7.3: Performance pass
 
 - [ ] With everything running, record into `findings/03`: blur avg ms, Rule Bar ms, Supervisor ms, policy sync ms (dashboard chip), Reset Demo ms and peak RAM. Every number the UI shows must come from these live measurements.
-- [ ] If the Supervisor takes > 3 s: send only the last 3 turns, and set `max_tokens: 200`.
+- [x] If the Supervisor takes > 3 s: send only the last 3 turns, and set `max_tokens: 200`. *(In place from the start: the contract caps a request at 6 messages = 3 turns, and `runSupervisor` sends `max_tokens: 200`. See findings/03, Task 7.3.)*
 
 ### Task 7.4: Rehearsal script and feature freeze
 
