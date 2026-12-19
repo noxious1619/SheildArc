@@ -698,9 +698,18 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 - It matches the design "Chrome Extension Popup & X-Ray HUD". Quick toggles open the PIN modal; the change is sent as a PATCH with the token, never applied locally.
 - The egress counter = backend `egressCount` + the extension's own non-localhost fetches (0 by design, D22). Label it exactly "Requests to the internet by ShieldArc: N".
-- [ ] **Step 1: Failing tests:** `guardsActive counts true guards of 6`; `avgMs null when no images`; `screenTimeLeft uses the instagram timer minus usage plus grants`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5:** Commit: `feat(ext): popup with X-Ray HUD`.
+- [x] **Step 1: Failing tests:** `guardsActive counts true guards of 6`; `avgMs null when no images`; `screenTimeLeft uses the instagram timer minus usage plus grants` (`test/popupModel.test.ts`, 9 tests).
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5:** Commit: `feat(ext): popup with X-Ray HUD`.
+
+**Changed while building (Task 2.6, 19 Dec), plan check first:**
+- **Toggles follow the design**, not the interface line above: Reality Lens, Pre-Paint Blur, AI Chat Guard, Anti-Doxxing. Self-harm and lookalike stay dashboard-only.
+- **PIN:** a Chrome toolbar popup closes as soon as another window takes focus, so the toggle opens the existing Parent PIN window (`pin.html#for=guard`). The SW checks the PIN with the backend, reads the latest policy and PATCHes `guards` with the token; the new policy comes back over the socket like any other change. Offline → "Nothing was changed."
+- **Honest labels instead of the design's:** "Local ONNX / Local VLM / Local WASM" → "NSFWJS" and "On-Device AI · NSFWJS"; "External bytes sent 0 B" + "Zero Cloud" → "Requests to the internet by ShieldArc: N" (backend `egressCount`; "unknown" if the backend never answered); "Sync < 1s" → "Sync <n> ms", the backend-measured `system.sync.syncMs`; "+10m Game" → "+Nm granted", only when today has a grant. The "Masked" row (Meme Shield) comes with Task 6.5.
+- **No thumbnails** in the HUD (it would show the very images that were hidden): an icon per verdict. Rows: Blurred / Held (couldn't be checked, kept hidden) / Safe. The SW keeps the latest 12 checks per tab in `storage.session` (URL, ms, verdict), cleared when the tab navigates or closes. The popup shows the 5 newest (Chrome caps a popup at 600 px) and "+N more".
+- **Screen time** = the timed site with the least time left today (limit + today's grants − usage); judge demo mode counts seconds.
+- **Status pill:** "Local · Protected" or "Offline · rules still enforced" (the Phase 2 gate's "Offline").
+- **Smoke:** `npm run smoke:popup -w apps/extension`, 20/20 (real backend; PIN → policy in the SW in about 170 ms).
 
 **Phase 2 gate:** with the backend running, the Kid preset blocks, times and asks. **Stop the backend:** blocking and timers still work, the popup shows "Offline", and alerts queue. Restart it: the queued alerts appear in `GET /api/alerts`.
 
