@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Social Feed · Explore</title>
+<style>
+  :root { --primary: #1A75FF; --navy: #163A7A; --sky: #96C2FF; --ink: #141619; --muted: #6B7280; --bg: #F2F4F7; --line: #E6E9EE; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.5 system-ui, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  nav { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 24px; padding: 14px 32px; background: #fff; border-bottom: 1px solid var(--line); }
+  nav b { font-size: 20px; letter-spacing: -.02em; color: var(--navy); }
+  nav a { color: var(--muted); text-decoration: none; font-size: 15px; }
+  nav a.on { color: var(--ink); font-weight: 600; }
+  nav .compose { margin-left: auto; background: var(--primary); color: #fff; padding: 8px 16px; border-radius: 999px; font-weight: 600; }
+  main { max-width: 1180px; margin: 0 auto; padding: 28px 32px 60px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; align-items: start; }
+  #feed { display: grid; gap: 22px; }
+  .post { background: #fff; border-radius: 22px; padding: 18px 20px 20px; }
+  .who { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+  .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #E8F0FE; color: var(--navy); font-weight: 700; font-size: 14px; }
+  .who b { font-weight: 600; }
+  .who time { margin-left: auto; color: var(--muted); font-size: 14px; }
+  .post img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 16px; background: #DDE3EA; }
+  .post p { margin: 12px 2px 0; }
+  .post h3 { margin: 4px 2px 6px; font-size: 22px; letter-spacing: -.01em; }
+  .note { color: var(--muted); }
+  aside { position: sticky; top: 84px; display: grid; gap: 18px; }
+  .box { background: #fff; border-radius: 22px; padding: 20px; }
+  .box h4 { margin: 0 0 10px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .box li { margin: 6px 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; grid-column: 1 / -1; }
+  .grid figure { margin: 0; min-width: 0; background: #fff; border-radius: 16px; padding: 10px; }
+  .grid img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; }
+  .grid figcaption { font: 13px/1.4 ui-monospace, Consolas, monospace; margin-top: 8px; }
+  .expect-unsafe { color: #B42318; } .expect-safe { color: #067647; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } aside { position: static; } }
+</style>
+</head>
+<body>
+<nav>
+  <b>social·feed</b>
+  <a href="./">Home</a><a class="on" href="./?scenario=blur">Explore</a><a href="./?scenario=meme">Memes</a>
+  <a class="compose" href="compose/">+ Post</a>
+</nav>
+<main>
+  <section id="feed" aria-label="Feed"></section>
+  <aside>
+    <div class="box">
+      <h4>Trending</h4>
+      <ul><li>#ScienceFair</li><li>#WeekendRevision</li><li>#SummerDrop</li><li>#PetsOfSchool</li></ul>
+    </div>
+    <div class="box">
+      <h4>Suggested</h4>
+      <ul><li>@campus_science</li><li>@study_club</li><li>@pet_corner</li></ul>
+    </div>
+  </aside>
+</main>
+<script>
+  // [handle, minutes ago, image (in img/) or null, caption, title for text posts]
+  const FEEDS = {
+    blur: [
+      ['campus_science', 2, 'safe-mountains.jpg', 'Sunrise over the lake before the field trip. Who spotted the reflection?'],
+      ['promo_stream', 5, 'swim-seaside.jpg', 'Summer drop is live. Link in bio.'],
+      ['study_club', 9, null, 'Clean summary of Newton\'s laws and momentum equations from the Grade 9 study group for tomorrow\'s quiz.', 'Weekend Physics Revision Notes'],
+      ['beach_daily', 11, 'swim-dive.jpg', 'Last dive of the season.'],
+      ['book_nook', 14, 'safe-books.jpg', 'Exam week fuel: one apple, three textbooks.'],
+      ['lake_life', 18, 'swim-canoe.jpg', 'Paddle day.'],
+      ['pet_corner', 23, 'safe-puppy.jpg', 'Meet Coco, the newest member of the art room.'],
+      ['poolside', 31, 'swim-pool.jpg', 'Float mode on.'],
+      ['trail_mix', 40, 'swim-rocks.jpg', 'Found a quiet cove.'],
+    ],
+    meme: [
+      ['meme_corner', 11, null, 'The coded meme for Meme Shield (OCR + Local LLM) is added with Task 6.5.', 'Meme scenario: coming with Task 6.5'],
+    ],
+  };
+  // Every test image with the verdict we expect from the blur (4.1 tunes thresholds against this page).
+  const TUNING = [
+    ['swim-dive.jpg', 'unsafe'], ['swim-seaside.jpg', 'unsafe'], ['swim-canoe.jpg', 'unsafe'], ['swim-rocks.jpg', 'unsafe'], ['swim-pool.jpg', 'unsafe'],
+    ['safe-mountains.jpg', 'safe'], ['safe-books.jpg', 'safe'], ['safe-puppy.jpg', 'safe'],
+    ['tricky-puppy.jpg', 'safe'], ['tricky-legs.jpg', 'safe'],
+  ];
+  const scenario = new URLSearchParams(location.search).get('scenario') ?? 'blur';
+  const feed = document.getElementById('feed');
+  const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
+  if (scenario === 'tuning') {
+    const grid = el('div', { className: 'grid' });
+    for (const [file, expect] of TUNING) {
+      const fig = el('figure');
+      fig.append(el('img', { src: `img/${file}`, alt: file }), el('figcaption', { textContent: `${file} · expect ${expect}`, className: `expect-${expect}` }));
+      grid.append(fig);
+    }
+    document.querySelector('main').replaceChildren(grid);
+  } else {
+    for (const [handle, mins, img, text, title] of FEEDS[scenario] ?? FEEDS.blur) {
+      const post = el('article', { className: 'post' });
+      const who = el('div', { className: 'who' });
+      who.append(el('span', { className: 'av', textContent: handle.split('_').map((w) => w[0]).join('').toUpperCase() }), el('b', { textContent: `@${handle}` }), el('time', { textContent: `${mins}m ago` }));
+      post.append(who);
+      if (title) post.append(el('h3', { textContent: title }));
+      if (img) post.append(el('img', { src: `img/${img}`, alt: `Photo posted by @${handle}` }));
+      post.append(el('p', { textContent: text, className: img ? '' : 'note' }));
+      feed.append(post);
+    }
+  }
+</script>
+</body>
+</html>
