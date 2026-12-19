@@ -118,8 +118,8 @@ test('alerts, ledger verify/export and usage read back', async () => {
   const file = await app.inject('/api/ledger/export');
   expect(file.headers['content-disposition']).toBe('attachment; filename="shieldarc-ledger.json"');
   expect(file.json()).toHaveLength(2);
-  db.prepare('INSERT INTO usage (domain, date_key, seconds) VALUES (?, ?, ?)').run('instagram.com', '2026-12-16', 90);
-  expect((await app.inject('/api/usage?dateKey=2026-12-16')).json()).toEqual([{ domain: 'instagram.com', seconds: 90 }]);
+  db.prepare('INSERT INTO usage (domain, date_key, seconds) VALUES (?, ?, ?)').run('instagram.com', '2025-01-02', 90);
+  expect((await app.inject('/api/usage?dateKey=2025-01-02')).json()).toEqual([{ domain: 'instagram.com', seconds: 90 }]);
   expect((await app.inject('/api/usage')).json()).toEqual([]);
 });
 

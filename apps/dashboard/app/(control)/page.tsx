@@ -1,5 +1,5 @@
-import { Placeholder } from "@/components/Placeholder";
+import { ControlRoom } from '@/components/ControlRoom';
 
 export default function Page() {
-  return <Placeholder title="Control Room" task="5.3" />;
+  return <ControlRoom />;
 }

@@ -132,3 +132,9 @@ test('askPermission (POST /api/permissions) needs no token', async () => {
   expect(await t.api.askPermission({ domain: 'instagram.com', reason: 'ten_mins' })).toMatchObject({ ok: true, data: { id: 'r2' } });
   expect(t.calls[0]!.headers.authorization).toBeUndefined();
 });
+
+test('grantTime posts the grant with the token and returns the new policy', async () => {
+  const t = make({ body: { ...kid, version: 4 } });
+  expect(await t.api.grantTime('instagram.com', 5, 'tok')).toMatchObject({ ok: true, data: { version: 4 } });
+  expect(t.calls[0]).toMatchObject({ url: `${BASE}/api/policy/grant`, method: 'POST', headers: { authorization: 'Bearer tok' }, body: { domain: 'instagram.com', extraMin: 5 } });
+});

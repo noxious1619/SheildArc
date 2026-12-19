@@ -83,6 +83,9 @@ export function createApi({ baseUrl, fetch: doFetch, onUnauthorized }: ApiOption
     patchPolicy: (patch: PolicyPatch, token: string | null): Promise<Result<PolicyConfig>> =>
       call('/api/policy', { method: 'PATCH', body: patch, token, locked: true, schema: policyConfigSchema }),
 
+    /** The +5m button: one grant of its own, so it cannot race an approval the way a PATCH of the grants list would. */
+    grantTime: (domain: string, extraMin: number, token: string | null) => post('/api/policy/grant', { domain, extraMin }, token, policyConfigSchema),
+
     /** 200 → the token; 401 → `attemptsLeft`; 429 → `lockedUntil`. A wrong PIN is not "unauthorized": it never calls `onUnauthorized`. */
     async pinLogin(pin: string): Promise<PinResult> {
       const r = await raw('/api/auth/pin', 'POST', { pin });
