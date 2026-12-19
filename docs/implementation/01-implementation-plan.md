@@ -596,10 +596,11 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - a fixed `"key"` (generate once; keep the private key out of the repo, commit only the public `key`)
 - `ensureOffscreen(): Promise<void>`: `chrome.offscreen.hasDocument()`, then `createDocument({ url: 'offscreen.html', reasons: ['WORKERS'], justification: 'Local AI + backend socket' })`. Called on `onStartup`, on `onInstalled`, on every SW wake, and by the 1-minute alarm `minute-tick` (D23; one alarm also re-runs the rules, see 2.3).
 - Offscreen documents only get `chrome.runtime`. So the offscreen doc **relays** over `chrome.runtime` messages, and the SW owns `chrome.storage`. Message names: `sa:server` (offscreen → SW and extension pages, carries a `ServerMsg`), `sa:send` (SW → offscreen, carries a `ClientMsg`, replies `{sent}`), `sa:status` (`{connected: boolean}`), `sa:meta` / `sa:getMeta` (policy version + DNR rule count for the heartbeat). From content scripts and pages to the SW (validated there with the shared schemas): `sa:alert {alert}`, `sa:ask {domain, reason, note?}` (replies `{sent}`), `sa:isConnected` (replies `{connected}`).
-- `createSocket(url, onMsg, onStatus)`: reconnects with backoff 1 s → 2 s → 5 s (cap). Sends `hello` on open and `heartbeat` every 10 s (D13).
+- `createSocket(url, onMsg, onStatus)`: reconnects with backoff 1 s → 2 s → 5 s (cap). Sends `hello` on open and `heartbeat` every 10 s (D13). **Plus one extra heartbeat right after the DNR rules for a new policy version are live** (`sock.heartbeat()` on `sa:meta` with a new version), so the backend times the sync for the Control Room chip (5.3, PR #19) without waiting up to 10 s. It also sends one beat right after `hello`, so after a backend restart the extension shows online at once instead of after up to 10 s. Smoke: 26 ms after the push on 16 Dec.
 
 - [x] **Step 1: Failing tests:**
   - `sends hello then heartbeat every 10 s, carrying policyVersion and dnrRuleCount` (fake timers)
+  - `heartbeat() sends one beat now with the current meta, only while open`
   - `reconnects after close with 1 s, 2 s, 5 s, 5 s backoff`
   - `drops malformed server messages`
 - [x] **Steps 2–4:** FAIL → implement → PASS.

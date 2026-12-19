@@ -28,7 +28,7 @@ let policy = {
   bedtime: { enabled: false, start: '21:00', end: '07:00', days }, grants: [], enableArcade: false,
 };
 const system = { judgeDemoMode: false, devMode: false, gracefulPauseUntil: null, extensionOnline: true, aiEngineOnline: true, policyLocked: false, egressCount: 0 };
-const seen = { hello: 0, heartbeat: [], ask: [], usage: null };
+const seen = { hello: 0, heartbeat: [], ask: [], usage: null, beatVersions: [] };
 let wss, http;
 const clients = new Set();
 const broadcast = (m) => { for (const c of clients) c.send(JSON.stringify(m)); };
@@ -42,7 +42,7 @@ function startServer() {
     ws.on('message', (buf) => {
       const m = JSON.parse(buf);
       if (m.type === 'hello') { seen.hello++; log('hello', JSON.stringify(m)); ws.send(JSON.stringify({ type: 'policy', policy })); ws.send(JSON.stringify({ type: 'system', state: system })); }
-      if (m.type === 'heartbeat') { seen.heartbeat.push(Date.now()); log('heartbeat', JSON.stringify(m)); }
+      if (m.type === 'heartbeat') { seen.heartbeat.push(Date.now()); seen.beatVersions.push([Date.now(), m.policyVersion]); log('heartbeat', JSON.stringify(m)); }
       if (m.type === 'askPermission') { seen.ask.push(m); log('askPermission', JSON.stringify(m)); }
       if (m.type === 'usage') { seen.usage = m; }
     });
@@ -69,7 +69,8 @@ while (!seen.hello && Date.now() - t0 < 15000) await sleep(200);
 check('offscreen socket sends hello', seen.hello > 0, `${Date.now() - t0} ms after load`);
 await sleep(21000);
 const hb = seen.heartbeat;
-check('heartbeat every ~10 s', hb.length >= 2 && Math.abs(hb[1] - hb[0] - 10000) < 1500, `${hb.length} beats, gap ${hb[1] - hb[0]} ms`);
+const gap = hb.at(-1) - hb.at(-2); // the last two are regular beats (the first come at connect and after the first apply)
+check('heartbeat every ~10 s', hb.length >= 3 && Math.abs(gap - 10000) < 1500, `${hb.length} beats, gap ${gap} ms`);
 
 const page = await ctx.newPage();
 const blockedUrl = () => page.url().startsWith(`chrome-extension://${extId}/blocked.html`);
@@ -122,6 +123,9 @@ await page.goto('https://www.tiktok.com/', { waitUntil: 'commit' }).catch((e) =>
 log('after unblock url', page.url());
 const opened = !blockedUrl();
 check('unblock applies within 2 s', opened && ruleMs < 2000, `DNR rule removed ${ruleMs} ms after the policy push; navigation then opened tiktok`);
+// Sync heartbeat (Task 5.3): right after the new rules are live, the extension sends a heartbeat with that version
+const beatFor = seen.beatVersions.find(([t, v]) => t >= tU && v === policy.version);
+check('extra heartbeat right after a policy apply', !!beatFor && beatFor[0] - tU < 2000, beatFor ? `${beatFor[0] - tU} ms after the push, version ${beatFor[1]}` : 'none');
 
 // Bedtime in real Chrome: the catch-all rule (with 127.0.0.1 in excludedRequestDomains) is accepted, site blocks survive,
 // localhost stays reachable, other sites go to the bedtime page
