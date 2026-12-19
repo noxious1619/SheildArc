@@ -57,8 +57,9 @@ test('valid actions → 200 with patch, summary and ms; the policy is NOT change
   const r = await t.post({ text: 'Give 45 minutes of Instagram on weekends only' });
   expect(r.statusCode).toBe(200);
   expect(r.json()).toMatchObject({
-    patch: { timers: [{ domain: 'instagram.com', dailyLimitMin: 45, days: [0, 6] }] },
-    summary: ['Instagram limited to 45 min on Sat, Sun'],
+    // #12 review: the Kid preset's every-day 30 min stays on Mon–Fri, so the timers never overlap.
+    patch: { timers: [{ domain: 'instagram.com', dailyLimitMin: 30, days: [1, 2, 3, 4, 5] }, { domain: 'instagram.com', dailyLimitMin: 45, days: [0, 6] }] },
+    summary: ['Instagram limited to 45 min on Sat, Sun; 30 min stays on Mon, Tue, Wed, Thu, Fri'],
     unsupported: [], warnings: [],
   });
   expect(typeof r.json().ms).toBe('number');
