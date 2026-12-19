@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify';
-import { captionRequestSchema, realityLensRequestSchema, superviseRequestSchema } from '@shieldarc/shared';
+import { captionRequestSchema, memeRequestSchema, realityLensRequestSchema, superviseRequestSchema } from '@shieldarc/shared';
 import { ruleBarBodySchema, runRuleBar } from '../ai/ruleBar';
 import { runSupervisor } from '../ai/supervisor';
 import { runCaption } from '../ai/caption';
+import { runMeme } from '../ai/meme';
 import { runRealityLens } from '../ai/realityLens';
 import type { Ctx } from './context';
 
@@ -32,6 +33,13 @@ export function aiRoutes(app: FastifyInstance, { db, auth }: Ctx): void {
   // for a check. It returns findings anchored on real page words, and writes nothing.
   app.post('/api/ai/reality-lens', async (req, reply) => {
     const r = await runRealityLens(realityLensRequestSchema.parse(req.body));
+    return reply.code(r.status).send(r.body);
+  });
+
+  // Task 6.5 (Meme Shield). No PIN token: the extension sends the OCR text of an image NSFWJS called safe (never
+  // the image). It returns a verdict and the keyword baseline's hits, and writes nothing.
+  app.post('/api/ai/meme', async (req, reply) => {
+    const r = await runMeme(memeRequestSchema.parse(req.body));
     return reply.code(r.status).send(r.body);
   });
 }
