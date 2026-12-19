@@ -7,7 +7,7 @@ import { useShieldSocket } from '@/lib/ws';
 const NAV = [
   { href: '/', label: 'Control Room' },
   { href: '/sites', label: 'Sites & Timers' },
-  { href: '/alerts', label: 'Tamper Audit' },
+  { href: '/alerts', label: 'Alert Feed & Audit' },
   { href: '/unlock', label: 'Unlock' },
 ];
 

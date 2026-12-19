@@ -1,5 +1,5 @@
-import { Placeholder } from "@/components/Placeholder";
+import { AlertFeedPage } from '@/components/AlertFeedPage';
 
 export default function Page() {
-  return <Placeholder title="Tamper Audit" task="5.4" />;
+  return <AlertFeedPage />;
 }

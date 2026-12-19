@@ -896,8 +896,8 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 **Files:** Create `app/alerts/page.tsx`, `components/{AlertStream,StatTiles,PermissionQueue,LedgerTable}.tsx`
 
 - Matches the design "Alert Feed & Tamper Audit": stat tiles; a searchable stream filterable by severity/source, with source tags; the Ask-Permission queue; the ledger with **Verify Chain** (shows ✓ N entries or ✗ broken at #seq) and **Export JSON**.
-- [ ] **Step 1:** Implement. **Smoke (manual):** the critical filter works; after editing one ledger row in SQLite by hand, Verify Chain shows ✗ at that seq; Export downloads JSON.
-- [ ] **Step 5:** Commit: `feat(dashboard): alert feed and tamper audit`.
+- [x] **Step 1:** Implement. **Smoke (manual):** the critical filter works; after editing one ledger row in SQLite by hand, Verify Chain shows ✗ at that seq; Export downloads JSON.
+- [x] **Step 5:** Commit: `feat(dashboard): alert feed and tamper audit`.
 
 ### Task 5.5: Sites, bedtime and timers detail
 
