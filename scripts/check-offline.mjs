@@ -23,7 +23,9 @@ function walk(p) {
     const text = readFileSync(f, 'utf8');
     for (const m of text.matchAll(URL_RE)) {
       const host = m[1].toLowerCase();
-      if (!LOCAL.test(host) && !ALLOW.has(host)) hits.push(`${f}: ${m[0]}`);
+      // One-letter hosts (https://a, https://x, http://n) are placeholders in bundled library code (core-js URL
+      // feature tests, Next's navigation base): no real internet host is a single letter.
+      if (!LOCAL.test(host) && !ALLOW.has(host) && host.length > 1) hits.push(`${f}: ${m[0]}`);
     }
   }
 }
