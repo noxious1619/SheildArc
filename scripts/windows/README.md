@@ -40,6 +40,17 @@ Add `-WhatIf` to `lock.ps1` or `unlock.ps1` for a dry run that lists every chang
 - If `state.json` is missing, `unlock.ps1` removes only the values that equal ShieldArc's own.
 - `DeveloperToolsAvailability` is never written. `verify.ps1` warns if anything else set it.
 
+### Hardening (security review, 19 Dec)
+
+- **The state file can't steer the scripts.** A Standard user can create folders in `C:\ProgramData`, so a child could plant `state.json` before the first lock. To stop that:
+  - `lock.ps1` creates `%ProgramData%\ShieldArc` for Administrators and SYSTEM only;
+  - a state file not owned by them is ignored;
+  - every entry must name one of the values above, earlier values must be whole numbers, and DNS entries must be IP addresses on an existing adapter.
+
+  `selftest.ps1` plants a hostile file to check this.
+- **The PIN goes only to the real backend.** `unlock.ps1` sends the PIN only if the program listening on port 4000 runs as the same Windows user as the unlocking admin. A program the child started while the backend was down runs as the child, so `unlock.ps1` refuses, warns and continues without the pause.
+- **Known limit:** a program running as the parent's own account could still pose as the backend (see "Fake backend on :4000" in Task 7.1).
+
 ## Manual checks after locking (restart Chrome first)
 
 - Incognito is greyed out; Guest mode is gone.

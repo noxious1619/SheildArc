@@ -25,8 +25,20 @@ if ($Root -like 'HKLM:*' -and -not (Test-IsAdmin) -and -not $WhatIfPreference) {
   exit 1
 }
 
+# The PIN goes only to a backend running as this same Windows user. Anything else listening on the port (say, a
+# program the child started while the backend was down) runs as another user and never sees the PIN.
+function Test-BackendOwner([string]$Url) {
+  $port = ([Uri]$Url).Port
+  $conn = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $conn) { throw "nothing is listening on port $port" }
+  $p = Get-Process -Id $conn.OwningProcess -IncludeUserName
+  $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+  if ($p.UserName -ne $me) { throw "port $port belongs to $($p.ProcessName) running as $($p.UserName), not $me" }
+}
+
 if (-not $NoPause -and -not $WhatIfPreference) {
   try {
+    Test-BackendOwner $Backend
     $secure = Read-Host 'Parent PIN' -AsSecureString
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try { $pin = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
@@ -52,8 +64,9 @@ function Remove-EmptyKey([string]$Path) {
   }
 }
 
+$real = $Root -like 'HKLM:*'
 if (Test-Path $StateFile) {
-  $st = Get-Content $StateFile -Raw | ConvertFrom-Json
+  $st = Read-State $StateFile -CheckOwner:$real
   foreach ($v in @($st.values)) { Restore-Value (Join-Path $Root $v.key) $v.name $v.prior }
   foreach ($e in @($st.lists)) {
     $path = Join-Path $Root $e.key

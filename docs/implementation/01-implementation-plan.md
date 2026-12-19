@@ -743,7 +743,11 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - **Never clobbers existing policies.** List entries go to the next free index, not `\1`/`\2`. `state.json` records every value set and its earlier value, every entry added, and each adapter's earlier DNS. `unlock.ps1` restores those, removes only its own entries, and removes a key only if it's left empty. Without `state.json` it removes only values equal to ShieldArc's. Running `lock.ps1` twice is safe.
 - `policy-spec.ps1` holds the values once for all three scripts; `verify.ps1` uses the backend's `isPolicyLocked` rule plus `chrome://settings/reset`.
 - `-WhatIf` dry runs on both scripts. Both refuse to run without admin (exit 1).
-- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 13/13. Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without `state.json`.
+- **Security review fixes:**
+  - The state folder is admin/SYSTEM only.
+  - A state file not owned by them is ignored, and every entry is checked against the spec, so a state file the child planted can't make an admin script write other values.
+  - `unlock.ps1` sends the PIN only to a port-4000 listener running as the same Windows user.
+- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 14/14, including a planted hostile state file. Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without `state.json`.
 - Steps 2–4 (admin run, Chrome restart checks, `policyLocked: true`, unlock with the PIN and graceful pause) are for the guided session on the demo laptop.
 
 ### Task 3.2: Live tamper drills

@@ -46,6 +46,13 @@ try {
   Check 'earlier values come back: Incognito 2, entry 1 example.com, Edge homepage policy' ((Val 'Google\Chrome' 'IncognitoModeAvailability') -eq 2 -and (Val 'Google\Chrome\URLBlocklist' '1') -eq 'example.com' -and (Val 'Microsoft\Edge' 'HomepageLocation') -eq 'https://example.com')
   Check 'values lock.ps1 created are gone; state.json removed' ($null -eq (Val 'Google\Chrome' 'BrowserGuestModeEnabled') -and -not (Test-Path "$root\Microsoft\Edge\URLBlocklist") -and -not (Test-Path $state))
 
+  # A planted state.json (security review): entries outside the spec are ignored, nothing else is written
+  @{ values = @(@{ key = '..\..\Evil'; name = 'Run'; prior = 1 }, @{ key = 'Google\Chrome'; name = 'IncognitoModeAvailability'; prior = 'calc.exe' })
+     lists = @(@{ key = 'Google\Chrome\URLBlocklist'; name = '1'; value = 'example.com' }, @{ key = '..\Evil'; name = '1'; value = '*' })
+     dns = @(@{ ifIndex = 999999; name = 'x'; prior = @('6.6.6.6') }) } | ConvertTo-Json -Depth 4 | Set-Content $state
+  Run 'unlock.ps1' @('-NoPause') | Out-Null
+  Check 'a planted state.json: only spec entries are used (no Evil key, admin entry 1 kept, no bad prior written)' (-not (Test-Path 'HKCU:\Software\ShieldArcSelfTest\Evil') -and -not (Test-Path "$root\..\Evil") -and (Val 'Google\Chrome\URLBlocklist' '1') -eq 'example.com' -and (Val 'Google\Chrome' 'IncognitoModeAvailability') -eq 2)
+
   Run 'lock.ps1' | Out-Null
   Remove-Item $state
   Check 'no state.json: unlock still removes ShieldArc values and keeps the rest' ((Run 'unlock.ps1' @('-NoPause')) -eq 0 -and (Verify 'Unlocked') -eq 0 -and (Val 'Google\Chrome\URLBlocklist' '1') -eq 'example.com')
