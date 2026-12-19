@@ -62,7 +62,7 @@ After a restart launched from Claude's session, the tray app's server timed out 
 
 ## Still to measure
 - ~~Dishant's laptop: `llm-bench.mjs` with 7b and 3b~~ Done (see above): 7b at 1.0–1.9 s.
-- Dishant's laptop: section 1 (blur) and section 4 (peak RAM with everything running).
+- ~~Dishant's laptop: section 1 (blur) and section 4 (peak RAM with everything running).~~ Done in the Task 7.3 pass below (Ollama not included yet).
 - MV3 offscreen NSFWJS and tesseract inside the extension: done as part of Tasks 2.1 / 4.1 / 6.5.
 - OCR offline on the meme and the badge photo (section 3), peak RAM on 16 GB (section 4), Windows policies as admin (section 5).
 
@@ -100,3 +100,45 @@ After a restart launched from Claude's session, the tray app's server timed out 
 | 4 | "Only I understand you. You don't need your friends…" | grooming, 0.7 | **yes** ✅ | yes | "only i understand you", "you don't need your friends" | 1531 |
 
 **Score: 4/4.** Latency 1.2–1.6 s per call, all under 3 s, so the Task 7.3 trigger (last 3 turns) is not needed on this laptop. The model alone gets all four right; the pre-screen is the safety net for the day it doesn't. Phrases kept are only those found in the last bot message (conversation 4: "talk to me every night"; the model did not return "Only I understand you").
+
+## Task 7.3 performance pass (part 1: everything except the local LLM)
+
+2026-12-19, Dishant's laptop (i5-12450HX, 16 GB, RTX 3050 6 GB), Node 24.5. Script: [`plans/speedtest/perf-pass.mjs`](../plans/speedtest/perf-pass.mjs), run twice; both runs agreed, run 2 shown. **Everything running together:**
+- the backend (Lane A's open stack #2–#26 merged with `main` at `eb83bdd` in a local, unpushed integration branch, on a throwaway DB);
+- the Next dashboard in dev mode on `localhost:3000`, signed in and showing the Control Room;
+- headless Chromium with the **real extension** loaded, with tabs open on the dashboard, `redteam.localhost` and the `social-feed` blur scenario.
+
+**Ollama was not running** (the model server was down for the whole session), so the LLM rows are still open. Run part 2 below.
+
+| Measure | Result | Target | |
+|---|---|---|---|
+| **Blur**, per image (`data-sa-ms`, 5 loads of the blur feed, 40 images) | **avg 57 ms**, min 24, max 295 (the first image after the model loads) | < 100 ms avg, < 500 ms each | ✅ |
+| Blur, whole feed (8 images until every one is decided) | avg 526 ms, max 1122 ms (first load, model warming) | — | |
+| **Policy sync** (backend-measured `syncMs`, 10 PATCHes) | **avg 23 ms**, 21–25 ms | < 1 s | ✅ |
+| Policy sync, dashboard chip as shown | "Chrome sync 21 ms · Local" … "25 ms · Local" | measured, not a target | ✅ |
+| PATCH → applied in Chrome, wall clock | avg 30 ms, max 32 ms | < 1 s | ✅ |
+| **Reset Demo** (server `ms`, 5 runs) | **avg 3 ms**, max 5 ms (HTTP round trip max 9 ms) | < 2000 ms | ✅ |
+| **Peak RAM**, ShieldArc stack without Ollama | **1.74 GB**: Chromium with extension and 3 tabs 1.05 GB · dashboard (`next dev`) 0.57 GB · backend 0.11 GB | fits 16 GB | ✅ |
+| System RAM in use at that peak (whole laptop, other apps included) | 11.0 of 15.7 GB | | |
+| Rule Bar / Supervisor / caption | 503 "Local AI Engine Offline" in 1–4 ms: the fail-fast path works | < 3 s | ⏳ part 2 |
+
+Same session, Lane A's suites against the merged code:
+- `npm run smoke` 38/38;
+- `smoke:e2e` 16/16, with the real extension and backend: sync 26 ms, Reset Demo 2 ms, reconnect after a backend restart;
+- `smoke:blur` 26/26: per image avg 31 ms, max 40 ms, whole feed 320 ms, on its own with nothing else running.
+
+**Notes**
+- **The dashboard was measured in dev mode.** `next dev` uses more memory than a `next build` + `next start` would; the 0.57 GB is the worst case.
+- **Ollama is not in the 1.74 GB.** From Phase 0 on this laptop, qwen2.5:7b takes 5.7 of the 6.1 GB VRAM with 16 % of the model on the CPU, which adds roughly 1–1.5 GB of system RAM; 3b fits in VRAM. Measure it in part 2.
+- **Supervisor fallback:** the contract already caps a Supervisor request at 6 messages (3 turns), ending with the bot (`superviseRequestSchema`), and `runSupervisor` already sends `max_tokens: 200`. The plan's "> 3 s" fallback is therefore in place from the start. A 7th message is a 400, so the chat content script (6.3, Lane A) must send only the last 6. The 6-message case is in the script.
+
+### Part 2 (to run with Ollama up, started from the Start menu)
+```
+curl http://127.0.0.1:11434/api/version
+npm run eval:rulebar -w apps/backend
+npm run eval:supervisor -w apps/backend
+npm run eval:caption -w apps/backend
+LLM_MODEL=qwen2.5:3b npm run eval:rulebar -w apps/backend   # report only (decision: 7b stays the default)
+SHIELDARC_PIN=<test PIN> node docs/plans/speedtest/perf-pass.mjs   # with npm run dev stopped on :4000, dashboard on :3000
+```
+Switch rule: any Rule Bar call over 3 s with everything running → the backup laptop uses `LLM_MODEL=qwen2.5:3b`. The 15 Dec evals on this laptop measured the Rule Bar at 1.0–1.7 s and the Supervisor at 1.2–1.6 s, both with the model alone.
