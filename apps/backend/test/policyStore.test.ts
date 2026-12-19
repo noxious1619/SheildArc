@@ -83,6 +83,16 @@ test('applyPatch cannot switch the arcade on (plan: PolicyPatch omits enableArca
   expect(p.shortsHider).toBe(false);
 });
 
+test('an empty patch is a no-op: no version bump, no ledger entry (found in the 7.3 live check)', () => {
+  const ledger = () => (db.prepare('SELECT COUNT(*) AS n FROM ledger').get() as { n: number }).n;
+  const before = getPolicy(db);
+  const n = ledger();
+  expect(applyPatch(db, {})).toEqual(before);
+  expect(applyPatch(db, { enableArcade: true } as never)).toEqual(before); // stripped to nothing
+  expect(getPolicy(db).version).toBe(before.version);
+  expect(ledger()).toBe(n);
+});
+
 test('addGrant appends a grant and bumps the version', () => {
   const g = { domain: 'instagram.com', extraMin: 10, dateKey: '2026-12-16', expiresAt: '2026-12-16T06:40:00.000Z' };
   const p = addGrant(db, g);

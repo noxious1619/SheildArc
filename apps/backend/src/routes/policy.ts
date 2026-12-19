@@ -26,8 +26,11 @@ export function policyRoutes(app: FastifyInstance, { db, hub, auth, now }: Ctx):
     hub.broadcastPolicy();
     return policy;
   });
-  app.patch('/api/policy', { onRequest: auth }, async (req) => {
-    const policy = applyPatch(db, policyPatchSchema.parse(req.body));
+  app.patch('/api/policy', { onRequest: auth }, async (req, reply) => {
+    const { enableArcade: _ignored, ...patch } = policyPatchSchema.parse(req.body);
+    // Unknown fields are stripped by the schema; a body with nothing left would only bump the version.
+    if (!Object.keys(patch).length) return reply.code(400).send({ error: 'empty patch' });
+    const policy = applyPatch(db, patch);
     hub.broadcastPolicy();
     return policy;
   });
