@@ -8,6 +8,7 @@ import { checkIn, fromBreathingPage, onSelfHarm } from './selfHarm';
 import { onLookalike } from './lookalike';
 import { lockedVerdict, onSupervise, superviseMsgSchema } from './supervisor';
 import { captionMsgSchema, doxxAlertSchema, ocrMsgSchema, onCaption, onDoxxAlert, onOcr } from './doxxing';
+import { lensAlertMsgSchema, lensMsgSchema, onLensAlert, onRealityLens } from './realityLens';
 import { getCachedPolicy, onServerPolicy } from './policyCache';
 import { resetLocal, status, tick, type UsageCtx } from './usage';
 
@@ -124,6 +125,17 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
       if (!r.success || !fromPinPage(sender)) { respond(null); return; }
       void onPinOverride(r.data, sender, (a) => queueAlert(a, transport)).then(respond);
       return true;
+    }
+    case 'sa:realityLens': {
+      const r = lensMsgSchema.safeParse(m);
+      if (!r.success || sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0) { respond(null); return; }
+      void onRealityLens(r.data.text).then(respond);
+      return true;
+    }
+    case 'sa:lensAlert': {
+      const r = lensAlertMsgSchema.safeParse(m);
+      if (r.success && sender.id === chrome.runtime.id && sender.tab) onLensAlert(r.data.patterns, sender, (a) => queueAlert(a, transport));
+      return;
     }
     case 'sa:ocrImage': {
       const r = ocrMsgSchema.safeParse(m);

@@ -4,6 +4,7 @@ import { syncSelfHarmScript } from './selfHarm';
 import { syncLookalikeScript } from './lookalike';
 import { syncSupervisorScript } from './supervisor';
 import { syncDoxxingScript } from './doxxing';
+import { syncRealityLensScript } from './realityLens';
 import { buildRules, nextGrantExpiry, redirectFor } from './rules';
 import { timerMatches } from './usage';
 
@@ -48,6 +49,7 @@ export function applyPolicy(p: PolicyConfig): Promise<number> {
     await syncLookalikeScript(p.guards.lookalikeShield).catch((e) => console.error('[ShieldArc] lookalike script sync failed', e));
     await syncSupervisorScript(p.guards.chatbotSupervisor).catch((e) => console.error('[ShieldArc] supervisor script sync failed', e));
     await syncDoxxingScript(p.guards.antiDoxxing).catch((e) => console.error('[ShieldArc] anti-doxxing script sync failed', e));
+    await syncRealityLensScript(p.guards.realityLens).catch((e) => console.error('[ShieldArc] reality lens script sync failed', e));
     chrome.runtime.sendMessage({ type: 'sa:meta', meta: { policyVersion: p.version, dnrRuleCount: count } }).catch(() => {});
     return count;
   };

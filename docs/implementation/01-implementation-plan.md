@@ -1016,9 +1016,9 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 **Interfaces:**
 - `POST /api/ai/reality-lens {text}` (visible text, ≤ 4000 chars) → `{ findings: { phrase: string; pattern: 'fake_urgency'|'hidden_cost'|'confirmshaming'|'preselected'|'fake_scarcity'; explain: string }[]; ms }`
 - The content script finds each `phrase` with a `TreeWalker` (exact match first, then case/space-insensitive) and anchors numbered callouts. Findings whose phrase isn't on the page are dropped (D17).
-- [ ] **Step 1: Failing tests:** `findings not present in text are filtered`; `anchor() returns the right text node for a phrase split across whitespace`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5:** Commit: `feat: reality lens dark-pattern callouts`.
+- [x] **Step 1: Failing tests:** `findings not present in text are filtered`; `anchor() returns the right text node for a phrase split across whitespace`.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5:** Commit: `feat: reality lens dark-pattern callouts`.
 
 **Backend part done (Lane B); the content script, the `shop/` sandbox page and the callouts are Lane A.** The boxes above stay open until `src/content/realityLens.ts` exists (the `anchor()` test is Lane A's).
 
@@ -1027,6 +1027,13 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - `POST /api/ai/reality-lens {text}` needs **no PIN token** (the extension calls it). It returns `{ findings: {phrase, pattern, explain}[], ms }`: only phrases that are really in `text`, in page order and the page's own wording, one per phrase, at most 8, `explain` ≤ 200 characters. Nothing is logged, stored or ledgered; the content script raises any alert itself, without page text.
 - `max_tokens: 450` and a **15 s** timeout (a whole page is a longer call than a chat turn, and it runs when the child asks, not on page load). Errors: 503 `Local AI Engine Offline`, 504 `timeout`, 502 `invalid`, 400 for text that is blank or over 4000 characters.
 - Tests: `test/realityLensRoute.test.ts` (6, written first), including the plan's "findings not present in text are filtered". Live eval `npm run eval:reality -w apps/backend` (4 made-up pages): **3/4 on 7b** (19 Dec), up to about 7 s for a page with all five patterns. It misses insult-style confirmshaming, so write the shop page's decline link guilt-style ("No thanks, I don't like saving money"). Details in findings/03, Task 7.3 part 2.
+
+**Added while building (Task 6.4, extension, 19 Dec):**
+- `src/shared/realityLens.ts`: `anchor(texts, phrase)` maps the contract's `findPhrase` onto a run of text nodes (start and end as `[node, offset]`, so a phrase can cross `<b>` boundaries); `anchoredFindings` drops what can't be anchored (D17); `lensAlert` → `medium`/`realitylens`, title "N dark patterns flagged", detail = site + pattern kinds, never page text. 7 tests, written first.
+- `src/content/realityLens.ts` (registered at runtime when `guards.realityLens` is on: `shop.localhost`, plus amazon.in and flipkart.com, unverified until the guided session). It collects visible text nodes (≤ 4000 chars) and checks once, 1.2 s after load, or when the child clicks "Check again" (`isTrusted` only). Highlights use the CSS Custom Highlight API, and numbered markers and callout cards sit in shadow roots, so **the page's DOM is never changed**. A phrase part that the page replaced since (the ticking clock) is clamped to what's still there. States: "Checking…", "N found · X ms Local LLM", "✓ No Dark Patterns", "Local AI Engine Offline".
+- The SW relays the text only to the local backend (`sa:realityLens`, top frame only, 20 s timeout) and raises the alert once per tab and site per 10 min.
+- Sandbox `shop/`: "Claim Exclusive Cyber Skin Pack — FREE!" with all five patterns (a 4:00 timer that restarts on each load, "Only 2 left!", a pre-ticked ₹149 add-on, fine-print ₹799/month auto-renewal, the guilt-style "No thanks, I don't like saving money") and a clean study-notes card.
+- Smoke `npm run smoke:realitylens -w apps/extension` (real backend and `qwen2.5:7b`): **14/14**, all 5 patterns found in about 2.1 s, nothing flagged in the notes, the backend-down state, and the guard toggled at runtime.
 
 ### Task 6.5: Meme Shield (OCR + local LLM, cut item #1)
 
