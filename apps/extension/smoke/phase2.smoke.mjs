@@ -188,6 +188,20 @@ const forged = await spoofPage.evaluate(() => chrome.runtime.sendMessage({ type:
 check("sa:tick for another site's host is refused", forged === null, JSON.stringify(forged));
 await spoofPage.close();
 
+// Task 2.5: Shorts hider on the live site (needs internet; skipped if YouTube is unreachable)
+const yt = await ctx.newPage();
+const ytOk = await yt.goto('https://www.youtube.com/shorts/aqz-KE-bpKQ', { waitUntil: 'domcontentloaded', timeout: 15000 }).then(() => true).catch(() => false);
+if (ytOk) {
+  await yt.waitForURL(/\/watch\?v=aqz-KE-bpKQ/, { timeout: 8000 }).catch(() => {});
+  check('/shorts/<id> becomes /watch?v=<id>', yt.url().includes('/watch?v=aqz-KE-bpKQ'), yt.url());
+  check('shorts-hiding stylesheet injected', await yt.evaluate(() => !!document.getElementById('shieldarc-shorts')));
+  setPolicy((p) => { p.shortsHider = false; });
+  await sleep(800);
+  check('turning shortsHider off removes the stylesheet live', await yt.evaluate(() => !document.getElementById('shieldarc-shorts')));
+  setPolicy((p) => { p.shortsHider = true; });
+} else log('SKIP shorts checks: youtube.com unreachable');
+await yt.close();
+
 // Fail closed: backend down → cached policy still enforced (discord stays blocked)
 for (const c of clients) c.terminate();
 await new Promise((r) => wss.close(r)); http.closeAllConnections(); await new Promise((r) => http.close(r));

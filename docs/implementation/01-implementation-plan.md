@@ -684,10 +684,10 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 **Files:** Create `src/content/shorts.ts` + `shorts.css`. Test: `test/shorts.test.ts` (one pure function)
 
-- Match `*://*.youtube.com/*`. When `shortsHider` is on: CSS hides the Shorts shelves and the Shorts nav entry. A `yt-navigate-finish` listener plus an initial check redirects `/shorts/<id>` → `/watch?v=<id>`.
-- [ ] **Step 1: Failing test:** `shortsUrlToWatch('/shorts/abc123') === '/watch?v=abc123'`; returns null for other paths.
-- [ ] **Steps 2–4:** FAIL → implement → PASS. **Manual check:** a Shorts shelf disappears on youtube.com. Live-site selectors change often, so keep the CSS selector list in one constant.
-- [ ] **Step 5:** Commit: `feat(ext): hide YouTube Shorts`.
+- Static content script on `*://*.youtube.com/*` at `document_start`; it reads `shortsHider` from the cached policy and follows `storage.onChanged`, so the dashboard toggle applies live without a reload (hidden by default until the cache is read: fail closed). When `shortsHider` is on: CSS hides the Shorts shelves and the Shorts nav entry. A `yt-navigate-finish` listener plus an initial check redirects `/shorts/<id>` → `/watch?v=<id>`.
+- [x] **Step 1: Failing test:** `shortsUrlToWatch('/shorts/abc123') === '/watch?v=abc123'`; returns null for other paths.
+- [x] **Steps 2–4:** FAIL → implement → PASS. **Smoke (12 Dec, live YouTube, in `npm run smoke`):** `/shorts/aqz-KE-bpKQ` → `/watch?v=aqz-KE-bpKQ`; stylesheet injected; toggling `shortsHider` off removes it live. *Shelf hiding by eye on the home feed: still to check once in real Chrome.* Live-site selectors change often, so keep the CSS selector list in one constant.
+- [x] **Step 5:** Commit: `feat(ext): hide YouTube Shorts`.
 
 ### Task 2.6: Popup and X-Ray HUD
 
