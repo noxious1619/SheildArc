@@ -95,6 +95,8 @@ try {
   await page.press('input[name="q"]', 'Enter');
   check('leetspeak typed into the search box → breathing page', await onBreathing(page));
 
+  check('repeated crisis searches send one critical alert per 5 min (no alert flood)', (await alerts()).filter((a) => a.source === 'selfharm' && a.severity === 'critical').length === 1);
+
   // Harmless searches are untouched
   await page.goto(`${SEARCH}/?q=suicide+squad+cast`);
   await sleep(600);

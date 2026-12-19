@@ -2,6 +2,7 @@ import { CHECK_IN_ALERT_DETAIL, CHECK_IN_ALERT_TITLE, SELF_HARM_ALERT_DETAIL, SE
 import { extractQuery, isSelfHarmQuery } from '../shared/selfHarm';
 
 type Queue = (a: AlertInput) => Promise<void>;
+const ALERT_GAP_MS = 5 * 60_000;
 
 const SEARCH_MATCHES = [
   '*://*.google.com/*', '*://*.google.co.in/*', '*://*.bing.com/*', '*://*.youtube.com/*',
@@ -17,6 +18,10 @@ export async function onSelfHarm(url: string, sender: chrome.runtime.MessageSend
   if (tabId === undefined || !q || !isSelfHarmQuery(q) || hostOf(url) !== hostOf(sender.url)) return;
   await chrome.tabs.update(tabId, { url: chrome.runtime.getURL('breathing.html') });
   await chrome.history.deleteUrl({ url }).catch(() => {}); // "Not saved to browser history" on the support page
+  // Any page can link or redirect to a crisis search, so the parent gets one alert per window, not one per hit.
+  const { selfHarmAlertAt = 0 } = await chrome.storage.session.get('selfHarmAlertAt');
+  if (Date.now() - (selfHarmAlertAt as number) < ALERT_GAP_MS) return;
+  await chrome.storage.session.set({ selfHarmAlertAt: Date.now() });
   await queue({ severity: 'critical', source: 'selfharm', title: SELF_HARM_ALERT_TITLE, detail: SELF_HARM_ALERT_DETAIL });
 }
 
