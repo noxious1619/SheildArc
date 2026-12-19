@@ -728,7 +728,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - if the backend is down or the PIN is wrong, it warns and continues; the tamper alert that may follow is expected
 - `verify.ps1 -Expect Locked|Unlocked` exits 1 on mismatch.
 
-- [ ] **Step 1:** Write `verify.ps1` first. Run `verify.ps1 -Expect Unlocked` on a clean machine → exit 0.
+- [x] **Step 1:** Write `verify.ps1` first. Run `verify.ps1 -Expect Unlocked` on a clean machine → exit 0. *(19 Dec, demo laptop, non-admin: exit 0.)*
 - [ ] **Step 2:** Write the two scripts. On the **demo laptop** (admin PowerShell), run `lock.ps1`, then `verify.ps1 -Expect Locked` → exit 0.
 - [ ] **Step 3: Manual checks, after a Chrome restart:**
   - Incognito is greyed out.
@@ -737,7 +737,14 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - Google SafeSearch is locked.
   - The dashboard state shows `policyLocked: true` within 15 s.
 - [ ] **Step 4:** Run `unlock.ps1`, then `verify.ps1 -Expect Unlocked` → exit 0. Edge works again. No tamper alert fired, because the graceful-pause was active.
-- [ ] **Step 5:** Commit: `feat(windows): lock, unlock and verify scripts`.
+- [x] **Step 5:** Commit: `feat(windows): lock, unlock and verify scripts`.
+
+**Changed while building (Task 3.1, 19 Dec), plan check first:**
+- **Never clobbers existing policies.** List entries go to the next free index, not `\1`/`\2`. `state.json` records every value set and its earlier value, every entry added, and each adapter's earlier DNS. `unlock.ps1` restores those, removes only its own entries, and removes a key only if it's left empty. Without `state.json` it removes only values equal to ShieldArc's. Running `lock.ps1` twice is safe.
+- `policy-spec.ps1` holds the values once for all three scripts; `verify.ps1` uses the backend's `isPolicyLocked` rule plus `chrome://settings/reset`.
+- `-WhatIf` dry runs on both scripts. Both refuse to run without admin (exit 1).
+- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 13/13. Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without `state.json`.
+- Steps 2–4 (admin run, Chrome restart checks, `policyLocked: true`, unlock with the PIN and graceful pause) are for the guided session on the demo laptop.
 
 ### Task 3.2: Live tamper drills
 
