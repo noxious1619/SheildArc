@@ -1090,6 +1090,8 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [ ] Run it 3× in full Airplane Mode on the demo laptop; fix only crashes. **Freeze at 20:00.**
 - [ ] Commit: `docs: demo script`.
 
+**Draft written (Lane B, 19 Dec):** `docs/plans/04-demo-script.md` has the setup checklist, the 3-minute timetable, the spoken lines (D12, D18, D20, D22 and every beat), short answers to likely judge questions, the known gaps to settle in rehearsal, and an empty rehearsal log. The boxes above stay open until we've rehearsed it together. Two things to decide in rehearsal: `instagram.com` doesn't load in Airplane Mode, so the time-up beat uses `social-feed.localhost`; and a "weekends only" timer doesn't apply on a weekday (D43).
+
 ---
 
 ## Phase 8 — Round 1 submission (17 Dec, deadline 21:00, target 18:00)
