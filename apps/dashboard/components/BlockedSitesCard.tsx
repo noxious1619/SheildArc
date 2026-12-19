@@ -5,10 +5,14 @@ import { api } from '@/lib/client';
 import { CATEGORY_LABELS, addSite, deleteSite, groupSites, isEntirelyBlocked, setEntireBlock, toggleSite } from '@/lib/policyEdits';
 import { tokenStore } from '@/lib/token';
 import { versionRose, useConfirmed } from '@/lib/useConfirmed';
-import { Card, InlineError, Pending, Switch, pillDark } from './ui';
+import { blocklistBadge, oneTapSuggestions } from '@/lib/sitesPage';
+import { Card, InlineError, Pending, Switch, pillDark, pillLight } from './ui';
 
-/** Blocked sites by category. Each edit rebuilds the list from the LIVE policy and changes only the named entry. */
-export function BlockedSitesCard({ policy }: { policy: PolicyConfig }) {
+/**
+ * Blocked sites by category. Each edit rebuilds the list from the LIVE policy and changes only the named entry.
+ * `full` (the Sites page) adds the count badge and the one-tap add chips.
+ */
+export function BlockedSitesCard({ policy, full = false }: { policy: PolicyConfig; full?: boolean }) {
   const action = useConfirmed(policy.version, versionRose);
   const [input, setInput] = useState('');
   const [formError, setFormError] = useState('');
@@ -21,15 +25,35 @@ export function BlockedSitesCard({ policy }: { policy: PolicyConfig }) {
     if (!r.added) return setFormError(r.error ?? 'Could not add that site.');
     if (await send(r.list)) setInput('');
   }
+  async function quickAdd(domain: string) {
+    setFormError('');
+    const r = addSite(policy.blockedDomains, domain);
+    if (!r.added) return setFormError(r.error ?? 'Could not add that site.');
+    await send(r.list);
+  }
 
   return (
-    <Card title="Blocked Sites" right={<Pending show={action.busy} />}>
+    <Card
+      title={full ? 'Domain Blocklist' : 'Blocked Sites'}
+      right={<span className="flex items-center gap-3"><Pending show={action.busy} />{full && <span className="rounded-full bg-sky/30 px-3 py-1 text-sm text-navy" data-testid="blocklist-badge">{blocklistBadge(policy, new Date())}</span>}</span>}
+    >
       <div className="flex items-center justify-between gap-3 rounded-2xl bg-canvas/60 px-4 py-3">
         <p className="font-medium">Block Instagram Entirely</p>
         <Switch
           label="Block Instagram Entirely" busy={action.busy}
           checked={isEntirelyBlocked(policy.blockedDomains, 'instagram.com')}
           onChange={(on) => void send(setEntireBlock(policy.blockedDomains, 'instagram.com', on))}
+        />
+      </div>
+
+      <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl bg-canvas/60 px-4 py-3">
+        <div>
+          <p className="font-mono text-sm">youtube.com/shorts</p>
+          <p className="text-sm text-ink/60">{policy.shortsHider ? 'Shorts hidden & redirected to the normal player' : 'Shorts allowed'}</p>
+        </div>
+        <Switch
+          label="Hide YouTube Shorts" checked={policy.shortsHider} busy={action.busy}
+          onChange={(on) => void action.run(() => api.patchPolicy({ shortsHider: on }, tokenStore.get()))}
         />
       </div>
 
@@ -67,6 +91,14 @@ export function BlockedSitesCard({ policy }: { policy: PolicyConfig }) {
         />
         <button type="submit" disabled={action.busy || !input.trim()} className={pillDark}>+ Add site</button>
       </form>
+      {full && oneTapSuggestions(policy.blockedDomains).length > 0 && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-ink/60">
+          One-tap add:
+          {oneTapSuggestions(policy.blockedDomains).map((d) => (
+            <button key={d} type="button" disabled={action.busy} className={`${pillLight} font-mono`} onClick={() => void quickAdd(d)}>+ {d}</button>
+          ))}
+        </div>
+      )}
       <InlineError message={formError || action.error} />
     </Card>
   );

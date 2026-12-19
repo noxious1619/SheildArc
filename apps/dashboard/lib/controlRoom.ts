@@ -21,7 +21,7 @@ export const RULE_BAR_PLACEHOLDER = 'Type a rule: Block Instagram after 9 PM, hi
 export const ALL_LABELS: string[] = [
   ...Object.values(GUARD_LABELS), ...Object.values(GUARD_SUBTITLES), PRIVACY_TEXT, AI_READY, AI_OFFLINE, DEV_MODE_CONFIRM, RESET_CONFIRM, RULE_BAR_PLACEHOLDER,
   'Live Protection Controls', 'Blocked Sites', 'Bedtime Lockout', 'Screen Time', 'Judge Demo Mode', 'Dev Mode', 'Reset Demo', 'Apply Live',
-  'Block Instagram Entirely', 'Approve (+10 min)', 'Deny', 'Tamper Audit', 'Real-Time Alert Feed', 'Local LLM', 'Meme Shield · OCR + Local LLM',
+  'Block Instagram Entirely', 'Hide YouTube Shorts', 'Approve (+10 min)', 'Deny', 'Tamper Audit', 'Real-Time Alert Feed', 'Local LLM', 'Meme Shield · OCR + Local LLM',
 ];
 
 /** The Instagram timer applies today? Then its limit plus today's grants. No timer for today → null (no limit to show). */
