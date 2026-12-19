@@ -78,7 +78,7 @@ back, ready for the next family."
 
 ## Questions judges may ask (short, honest answers)
 
-- **"Can't the child just kill the backend?"** The extension fails closed: blocks, timers, blur and the self-harm shield keep working from the cached policy, and alerts queue with their original times (D21; backend drill results in `docs/plans/drills/backend-drills-results.md`).
+- **"Can't the child just kill the backend?"** The extension fails closed: blocks, timers, blur and the self-harm shield keep working from the cached policy, and alerts queue with their original times (D21; backend drill results in `docs/plans/03-tamper-drills.md`).
 - **"What if the AI is slow or off?"** The AI features say "Local AI Engine Offline" and everything else keeps working. The health check notices within 15 s and recovers without a restart (measured: about 15 s each way).
 - **"Is the ledger tamper-proof?"** Tamper-*evident*: edits that don't rebuild the chain are caught. Someone with write access to the database file could rebuild it, so we never say "can't be altered".
 - **"Can a determined teenager defeat it?"** Someone who can run code on the laptop can fake heartbeats; the Standard account is what stops that. We detect removal; we don't claim to prevent it in a local build.
