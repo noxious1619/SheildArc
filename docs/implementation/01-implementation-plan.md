@@ -279,14 +279,16 @@ export interface SystemState { judgeDemoMode: boolean; devMode: boolean; gracefu
 - Modify: `docs/decisions/README.md` (log the model choice and any fallback that triggered)
 
 - [ ] **Step 1:** Each person does sections 0–4 and 2b of [plans/02-speed-test-checklist.md](../plans/02-speed-test-checklist.md) on their own laptop. Section 5 (Windows policies) runs only on the primary demo laptop, and is undone at the end. Throwaway scripts go in `C:\temp\shieldarc-speedtest`, not the repo.
-- [ ] **Step 2:** Copy the filled tables into `findings/03-speed-test-results.md`. Add one line per section: PASS, or FAIL plus the exact error text.
-- [ ] **Step 3:** Decide, and record as **decision 09**:
+- [x] **Step 2:** Copy the filled tables into `findings/03-speed-test-results.md`. Add one line per section: PASS, or FAIL plus the exact error text.
+- [x] **Step 3:** Decide, and record as **decision 09**:
   - The text model: the **largest** candidate that meets the targets on **both** laptops, so the backup laptop can run the same demo.
   - Ollama or llama-server (D29 rule: ≥ 30 % faster).
   - Where OCR runs: in the offscreen document by default, or in the backend if the MV3 worker or CSP fails (Dishant's note).
   - Whether NSFWJS runs in offscreen (default) or ONNX Runtime Web is needed (D17).
   - Measured policy-apply latency: how long Chrome takes to pick up registry changes.
-- [ ] **Step 4:** Commit: `docs: record speed test results and decision 09`.
+- [x] **Step 4:** Commit: `docs: record speed test results and decision 09`.
+
+**20 Dec:** Steps 2–4 are done ([findings/03](../findings/03-speed-test-results.md), [decision 09](../decisions/09-speed-test-and-rule-bar-design.md)). Step 1 stays open for what is still unmeasured: OCR offline on the meme and the badge photo (section 3), and the Windows policies as admin (section 5, covered by Task 3.1). Peak RAM (section 4) was measured in Task 7.3.
 
 **Gate:** if peak RAM on Dishant's 16 GB laptop is > 13.5 GB with everything running, pick a smaller model. If NSFWJS fails in offscreen *and* in ONNX Runtime Web, the blur moves to the backend (D1 fallback). Raise it before continuing.
 
@@ -407,7 +409,7 @@ test('schedule and timer days are optional (D43)', () => {
 - `addAlert(db, a: AlertInput): Alert`. Validates with `alertInputSchema`, which only allows the fixed `SELF_HARM_ALERT_*` / `CHECK_IN_ALERT_*` texts for `source: 'selfharm'`, so a buggy caller can't leak the query. Apply presets with `clonePreset` (never mutate `PRESETS`). Severity `critical` or `high` also appends a ledger entry. Every `tamper`, `pin`, `policy` and `system` alert is ledgered regardless of severity.
 - `listAlerts(db, f: { severity?: Severity; source?: AlertSource; q?: string; limit?: number }): Alert[]`, newest first.
 
-- [ ] **Step 1: Write failing tests**
+- [x] **Step 1: Write failing tests**
 
 ```ts
 test('chain verifies after 3 appends', () => { /* append ×3 */ expect(verifyLedger(db)).toEqual({ ok: true, count: 4 }); }); // +genesis
@@ -839,7 +841,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [x] **Step 1: Failing tests** (33): 12 positives (leetspeak, Hinglish, full-width, extra spaces, "self-harm", "don't want to live"), 10 negatives (including "suicide squad cast", "how to kill a python process"), and `extractQuery` per engine plus 5 non-search pages.
 - [x] **Steps 2–4:** FAIL → implement → PASS.
 - [x] **Smoke** (`smoke:selfharm`, 19 Dec, real backend, internet blocked): **19/19** (incl. no alert flood). Crisis search → breathing page with no words in its URL; critical alert with the fixed text and no alert containing the words; **the search URL is not in Chrome history, while a normal search is (control)**; leetspeak typed into the search box; "suicide squad cast" untouched; `pushState` to a crisis search caught; helplines and privacy lines shown; breathing cycles and Pause Motion; Send Ping reaches the dashboard feed; reduced motion starts paused; `selfHarmShield` off unregisters the script and searches pass; on again re-registers. Screenshot checked against the design.
-- [ ] **Step 5:** Before the demo, re-verify the helpline numbers and link (findings/01 "To verify"). Commit: `feat(ext): self-harm search shield and breathing support`.
+- [x] **Step 5:** Before the demo, re-verify the helpline numbers and link (findings/01 "To verify"). Commit: `feat(ext): self-harm search shield and breathing support`. *(20 Dec, Dishant: Tele-MANAS 14416 and findahelpline.com confirmed; 1098 works but is now the state-run "Child Helpline 1098" on ERSS-112, so the breathing page's "CHILDLINE India" label should change. Details and sources in findings/01.)*
 
 ### Task 4.3: Lookalike and phishing banner (Senior strict)
 
@@ -1177,16 +1179,16 @@ The real-machine boxes above stay open for the guided session.
 
 **Files:** Create `docs/plans/04-demo-script.md`
 
-- [ ] Write the 3-minute flow: **Setup Lock** (PIN → Kid preset; show the lock ledger) → **Red-Team attack** (blur in Airplane Mode, phishing banner, self-harm → breathing) → **Chatbot Supervisor** catches grooming → **Rule Bar**: "Give 45 minutes of Instagram on weekends only" → Apply Live → **Instagram time-up** in judge mode → Ask Parent → approve → **tamper drill** (remove the extension → critical alert) → **Reset Demo**.
-- [ ] Include the spoken lines for D12 (removal detection), D18 (Standard account), D20 (Edge blocked; Firefox/Brave out of scope), D22 (claim wording).
-- [ ] **Setup checklist, both laptops, before any run:**
+- [x] Write the 3-minute flow: **Setup Lock** (PIN → Kid preset; show the lock ledger) → **Red-Team attack** (blur in Airplane Mode, phishing banner, self-harm → breathing) → **Chatbot Supervisor** catches grooming → **Rule Bar**: "Give 45 minutes of Instagram on weekends only" → Apply Live → **Instagram time-up** in judge mode → Ask Parent → approve → **tamper drill** (remove the extension → critical alert) → **Reset Demo**.
+- [x] Include the spoken lines for D12 (removal detection), D18 (Standard account), D20 (Edge blocked; Firefox/Brave out of scope), D22 (claim wording).
+- [x] **Setup checklist, both laptops, before any run:**
   - Reserve the ports once (Windows can reserve them at boot, and the backend then fails with `EACCES`). Quit Ollama, then in an admin PowerShell: `net stop winnat`, `foreach ($p in 4000, 3000, 11434) { netsh int ipv4 add excludedportrange protocol=tcp startport=$p numberofports=1 store=persistent }`, `net start winnat`. Check: `netsh interface ipv4 show excludedportrange protocol=tcp`. Details in `apps/backend/README.md`.
   - Start Ollama from the Start menu with `OLLAMA_KEEP_ALIVE=-1`.
   - Open the dashboard at `http://localhost:3000` (not `127.0.0.1:3000`: the backend's CORS allows only that origin).
 - [ ] Run it 3× in full Airplane Mode on the demo laptop; fix only crashes. **Freeze at 20:00.**
 - [ ] Commit: `docs: demo script`.
 
-**Draft written (Lane B, 19 Dec):** `docs/plans/04-demo-script.md` has the setup checklist, the 3-minute timetable, the spoken lines (D12, D18, D20, D22 and every beat), short answers to likely judge questions, the known gaps to settle in rehearsal, and an empty rehearsal log. The boxes above stay open until we've rehearsed it together. Two things to decide in rehearsal: `instagram.com` doesn't load in Airplane Mode, so the time-up beat uses `social-feed.localhost`; and a "weekends only" timer doesn't apply on a weekday (D43).
+**Draft written (Lane B, 19 Dec):** `docs/plans/04-demo-script.md` has the setup checklist, the 3-minute timetable, the spoken lines (D12, D18, D20, D22 and every beat), short answers to likely judge questions, the known gaps to settle in rehearsal, and an empty rehearsal log. 20 Dec: the flow, the spoken lines and the setup checklist are ticked; the 3× Airplane-Mode run and the commit stay open until we've rehearsed it together. Two things to decide in rehearsal: `instagram.com` doesn't load in Airplane Mode, so the time-up beat uses `social-feed.localhost`; and a "weekends only" timer doesn't apply on a weekday (D43).
 
 ---
 
@@ -1198,6 +1200,8 @@ The real-machine boxes above stay open for the guided session.
 
 - [ ] Sections: one-paragraph pitch; a 60-second "What judges should look at" with screenshots; architecture diagram (Mermaid); **Setup** (Node, Ollama + `ollama pull`, `OLLAMA_KEEP_ALIVE=-1`, `npm i`, `npm run dev` (copies vendor assets), load unpacked, optional `lock.ps1` as admin); demo PIN; how each judging criterion is met (map from findings/02, including the **Scalability** answer: per-family zero server cost, multi-child profiles, the school-fleet version through the same policies); known limits (local build can be removed but is detected; Chrome + Edge only; Windows only; Standard child account); **Credits** (NSFWJS, TensorFlow.js, tesseract.js, exifr, Ollama, Qwen2.5 / Llama 3.2 and their licences, Fastify, Next.js, Tailwind, zod, Plus Jakarta Sans (OFL), sandbox image licences); MIT licence.
 - [ ] Commit: `docs: README for Round 1 judges`.
+
+**Draft written (Lane B, 20 Dec):** `README.md` has the pitch, a 60-second tour, a Mermaid architecture diagram, setup, the demo PIN, measured numbers, how it holds up (including Scalability), known limits, credits with licences and the MIT licence. Open: screenshots of the real build (after the rehearsal), the sandbox photo sources (Lane A), and Lokesh's review. The hackathon is cancelled, so it's written for any reader, not only judges.
 
 ### Task 8.2: Demo video (2–3 min)
 
@@ -1212,6 +1216,8 @@ The real-machine boxes above stay open for the guided session.
   - every "0 Bytes Uploaded" chip uses the D22 wording or "Requests to the internet by ShieldArc: 0"
   - the nav says "Tamper Audit" everywhere
   - the mock-site labels use `.localhost`
+
+**UI side checked (Lane B, 20 Dec):** the Kid card says "Instagram 30m" (from the preset data, tested in `test/unlock.test.ts`); no VLM/SLM badge or "0 Bytes Uploaded" chip exists (the dashboard uses "On-Device AI", "Local LLM", "Meme Shield · OCR + Local LLM" and the D22 sentence); the sidebar now says "Alert Feed & Tamper Audit" like the page, so every label says "Tamper Audit"; the sandbox hosts are `*.localhost`. The badge-photo label is the anti-doxxing page (Lane A, #44). The box stays open for the design PNGs in `ShieldArc media/`, which are edited by hand.
 
 ### Task 8.4: Submit
 
