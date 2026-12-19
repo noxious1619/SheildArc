@@ -1,5 +1,6 @@
 import { dateKey, type PolicyConfig } from '@shieldarc/shared';
 import { buildRules, nextGrantExpiry, redirectFor } from './rules';
+import { timerMatches } from './usage';
 
 let chain: Promise<unknown> = Promise.resolve();
 let expiryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -36,10 +37,24 @@ export function applyPolicy(p: PolicyConfig): Promise<number> {
     clearTimeout(expiryTimer);
     const exp = nextGrantExpiry(p, now);
     if (exp !== null) expiryTimer = setTimeout(() => void applyPolicy(p), exp - Date.now() + 50);
+    await syncTimerScript(timerMatches(p));
     chrome.runtime.sendMessage({ type: 'sa:meta', meta: { policyVersion: p.version, dnrRuleCount: count } }).catch(() => {});
     return count;
   };
   const next = chain.then(run, run);
   chain = next.catch((e) => console.error('[ShieldArc] applyPolicy failed', e));
   return next;
+}
+
+/** Registers the countdown/overlay content script on every timed domain; re-registers only when the list changes. */
+async function syncTimerScript(matches: string[]) {
+  const key = matches.join(' ');
+  const { timerMatchesKey } = await chrome.storage.session.get('timerMatchesKey');
+  if (timerMatchesKey === key) return;
+  const existing = await chrome.scripting.getRegisteredContentScripts({ ids: ['timer'] });
+  if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: ['timer'] });
+  if (matches.length) {
+    await chrome.scripting.registerContentScripts([{ id: 'timer', matches, js: ['timer.js'], runAt: 'document_idle', persistAcrossSessions: true }]);
+  }
+  await chrome.storage.session.set({ timerMatchesKey: key });
 }

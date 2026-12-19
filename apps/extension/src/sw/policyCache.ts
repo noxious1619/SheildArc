@@ -16,6 +16,9 @@ export async function onServerPolicy(
   apply: (p: PolicyConfig) => Promise<void>,
   opts: { fresh: boolean },
 ): Promise<boolean> {
+  const parsed = policyConfigSchema.safeParse(p);
+  if (!parsed.success) return false;
+  p = parsed.data;
   if (!opts.fresh && p.version < (await getCachedPolicy()).version) return false;
   await chrome.storage.local.set({ policy: p });
   await apply(p);

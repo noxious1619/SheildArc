@@ -19,5 +19,12 @@ const ctx = await esbuild.context({
   entryPoints: { sw: 'src/sw/index.ts', offscreen: 'src/offscreen/offscreen.ts', blocked: 'src/pages/blocked.ts' },
   bundle: true, format: 'esm', target: 'chrome121', outdir: 'dist', sourcemap: watch ? 'inline' : false, logLevel: 'info',
 });
-if (watch) await ctx.watch();
-else { await ctx.rebuild(); await ctx.dispose(); }
+// Content scripts are classic scripts, so they are bundled as IIFE.
+const content = await esbuild.context({
+  entryPoints: { timer: 'src/content/timerOverlay.ts' },
+  bundle: true, format: 'iife', target: 'chrome121', outdir: 'dist', sourcemap: watch ? 'inline' : false, logLevel: 'info',
+});
+for (const c of [ctx, content]) {
+  if (watch) await c.watch();
+  else { await c.rebuild(); await c.dispose(); }
+}
