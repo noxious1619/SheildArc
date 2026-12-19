@@ -2,6 +2,7 @@ import { alertInputSchema, domainSchema, permissionReasonSchema, serverMsgSchema
 import { z } from 'zod';
 import { flushQueue, queueAlert, type Transport } from './alertQueue';
 import { applyPolicy } from './applyPolicy';
+import { classifyMsgSchema, fromPinPage, onClassify, onOpenPin, onPinOverride, onPinTabChanged, onPinWindowClosed, pinMsgSchema } from './blur';
 import { ensureOffscreen } from './offscreenManager';
 import { getCachedPolicy, onServerPolicy } from './policyCache';
 import { resetLocal, status, tick, type UsageCtx } from './usage';
@@ -107,11 +108,34 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
       void usageCtx().then((c) => status(r.data.host, new Date(), c)).then(respond);
       return true;
     }
+    case 'sa:classify': {
+      // From blur.js in any page: the URLs are untrusted (validated here, filtered by fetchable()).
+      const r = classifyMsgSchema.safeParse(m);
+      if (!r.success || sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
+      void onClassify(r.data.urls, sender, (a) => queueAlert(a, transport)).then(respond);
+      return true;
+    }
+    case 'sa:pinOverride': {
+      const r = pinMsgSchema.safeParse(m);
+      if (!r.success || !fromPinPage(sender)) { respond(null); return; }
+      void onPinOverride(r.data, sender, (a) => queueAlert(a, transport)).then(respond);
+      return true;
+    }
+    case 'sa:openPin':
+      if (sender.id === chrome.runtime.id && sender.tab) void onOpenPin(sender);
+      return;
+    case 'sa:pinCancel':
+      if (fromPinPage(sender)) void chrome.windows.remove(sender.tab!.windowId).catch(() => {}); // onRemoved sends the cancel
+      return;
     case 'sa:isConnected':
       void transport.connected().then((connected) => respond({ connected }));
       return true;
   }
 });
+
+chrome.windows.onRemoved.addListener((id) => void onPinWindowClosed(id));
+chrome.tabs.onUpdated.addListener((id, info) => { if (info.url) void onPinTabChanged(id, info.url); });
+chrome.tabs.onRemoved.addListener((id) => void onPinTabChanged(id, undefined));
 
 chrome.alarms.onAlarm.addListener((a) => {
   // One 1-minute alarm: recreates the offscreen doc if it died (D23) and re-runs rules so bedtime starts on time.

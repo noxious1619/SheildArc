@@ -1,0 +1,6 @@
+/* Injected at document_start while imageShield is on: every image is blurred before its first paint,
+   and only blur.js marks it data-sa="ok" once the on-device model says it is safe. */
+html:not([data-sa-off]) img:not([data-sa="ok"]) {
+  filter: blur(28px) !important;
+  clip-path: inset(0) !important;
+}

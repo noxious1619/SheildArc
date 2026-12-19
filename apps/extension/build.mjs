@@ -10,18 +10,22 @@ for (const [from, to] of [
   ['src/offscreen/offscreen.html', 'offscreen.html'],
   ['src/pages/blocked.html', 'blocked.html'],
   ['src/pages/blocked.css', 'blocked.css'],
+  ['src/pages/pin.html', 'pin.html'],
+  ['src/pages/pin.css', 'pin.css'],
+  ['src/content/blur.css', 'blur.css'],
 ]) cpSync(from, `dist/${to}`);
 for (const w of [400, 600, 700]) {
   cpSync(`../../node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-${w}-normal.woff2`, `dist/fonts/pjs-${w}.woff2`);
 }
 
 const ctx = await esbuild.context({
-  entryPoints: { sw: 'src/sw/index.ts', offscreen: 'src/offscreen/offscreen.ts', blocked: 'src/pages/blocked.ts' },
+  entryPoints: { sw: 'src/sw/index.ts', offscreen: 'src/offscreen/offscreen.ts', blocked: 'src/pages/blocked.ts', pin: 'src/pages/pin.ts' },
   bundle: true, format: 'esm', target: 'chrome121', outdir: 'dist', sourcemap: watch ? 'inline' : false, logLevel: 'info',
+  minify: !watch, legalComments: 'none', // TF.js + the bundled model are ~7 MB unminified
 });
 // Content scripts are classic scripts, so they are bundled as IIFE.
 const content = await esbuild.context({
-  entryPoints: { timer: 'src/content/timerOverlay.ts', shorts: 'src/content/shorts.ts' },
+  entryPoints: { timer: 'src/content/timerOverlay.ts', shorts: 'src/content/shorts.ts', blur: 'src/content/blur.ts' },
   bundle: true, format: 'iife', target: 'chrome121', outdir: 'dist', sourcemap: watch ? 'inline' : false, logLevel: 'info',
 });
 for (const c of [ctx, content]) {
