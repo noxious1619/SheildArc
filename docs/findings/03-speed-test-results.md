@@ -120,7 +120,7 @@ After a restart launched from Claude's session, the tray app's server timed out 
 | **Reset Demo** (server `ms`, 5 runs) | **avg 3 ms**, max 5 ms (HTTP round trip max 9 ms) | < 2000 ms | ✅ |
 | **Peak RAM**, ShieldArc stack without Ollama | **1.74 GB**: Chromium with extension and 3 tabs 1.05 GB · dashboard (`next dev`) 0.57 GB · backend 0.11 GB | fits 16 GB | ✅ |
 | System RAM in use at that peak (whole laptop, other apps included) | 11.0 of 15.7 GB | | |
-| Rule Bar / Supervisor / caption | 503 "Local AI Engine Offline" in 1–4 ms: the fail-fast path works | < 3 s | ⏳ part 2 |
+| Rule Bar / Supervisor / caption | 503 "Local AI Engine Offline" in 1–4 ms: the fail-fast path works | < 3 s | ✅ see part 2 |
 
 Same session, Lane A's suites against the merged code:
 - `npm run smoke` 38/38;
@@ -132,13 +132,51 @@ Same session, Lane A's suites against the merged code:
 - **Ollama is not in the 1.74 GB.** From Phase 0 on this laptop, qwen2.5:7b takes 5.7 of the 6.1 GB VRAM with 16 % of the model on the CPU, which adds roughly 1–1.5 GB of system RAM; 3b fits in VRAM. Measure it in part 2.
 - **Supervisor fallback:** the contract already caps a Supervisor request at 6 messages (3 turns), ending with the bot (`superviseRequestSchema`), and `runSupervisor` already sends `max_tokens: 200`. The plan's "> 3 s" fallback is therefore in place from the start. A 7th message is a 400, so the chat content script (6.3, Lane A) must send only the last 6. The 6-message case is in the script.
 
-### Part 2 (to run with Ollama up, started from the Start menu)
-```
-curl http://127.0.0.1:11434/api/version
-npm run eval:rulebar -w apps/backend
-npm run eval:supervisor -w apps/backend
-npm run eval:caption -w apps/backend
-LLM_MODEL=qwen2.5:3b npm run eval:rulebar -w apps/backend   # report only (decision: 7b stays the default)
-SHIELDARC_PIN=<test PIN> node docs/plans/speedtest/perf-pass.mjs   # with npm run dev stopped on :4000, dashboard on :3000
-```
-Switch rule: any Rule Bar call over 3 s with everything running → the backup laptop uses `LLM_MODEL=qwen2.5:3b`. The 15 Dec evals on this laptop measured the Rule Bar at 1.0–1.7 s and the Supervisor at 1.2–1.6 s, both with the model alone.
+## Task 7.3 performance pass (part 2: with the local LLM)
+
+2026-12-19, Dishant's laptop (i5-12450HX, 16 GB, RTX 3050 6 GB), Ollama 0.40.22 started from the Start menu, `qwen2.5:7b`. `ollama ps`: 5.14 GB, of which 4.33 GB in VRAM (**84 % GPU / 16 % CPU**, as in Phase 0); GPU memory 5.56 of 6.14 GB in use.
+
+### Everything running, Ollama included
+
+`perf-pass.mjs`, same setup as part 1 (backend, `next dev` dashboard, headless Chromium with the real extension and 3 tabs), on the integration branch with `main` @ `bbd35ae` + PR "7.3 LLM evals". Run twice; both shown.
+
+| Measure | Run 1 | Run 2 | Target | |
+|---|---|---|---|---|
+| **Rule Bar** (6 calls) | avg 1522 ms, max **1871 ms** | avg 1472 ms, max **1786 ms** | < 3 s | ✅ |
+| **Supervisor**, 2 messages (6 calls) | avg 1332, max 1598 ms | avg 1362, max 1659 ms | < 3 s | ✅ |
+| Supervisor, 6 messages (the cap, 3 calls) | avg 1650, max 1715 ms | avg 1624, max 1673 ms | < 3 s | ✅ |
+| Caption (anti-doxxing, 4 calls) | avg 1273, max 1615 ms | avg 1259, max 1538 ms | < 3 s | ✅ |
+| Blur per image (40) | avg 52 ms, max 311 | avg 49 ms, max 290 | < 100 ms avg | ✅ |
+| Policy sync (backend `syncMs`, 10) | avg 27, max 40 ms | avg 57, max **392 ms** (one outlier; the other 9 ≤ 60 ms) | < 1 s | ✅ |
+| Reset Demo (server `ms`, 5) | avg 2, max 3 ms | avg 3, max 5 ms | < 2000 ms | ✅ |
+| **Peak RAM, whole stack** | **3.20 GB**: Ollama 1.36 · Chromium + extension 1.06 · dashboard (`next dev`) 0.69 · backend 0.09 | 3.18 GB | fits 16 GB | ✅ |
+| System RAM in use at that peak (other apps included) | 12 of 15.7 GB | 12 of 15.7 GB | | |
+
+**Switch rule:** no Rule Bar call went over 3 s with everything running (max 1.87 s), so **7b stays the default on this laptop too**; the backup-laptop switch to 3b is not needed.
+
+### Local LLM evals (7b, warm, model alone)
+
+| Eval | Score | Latency | Notes |
+|---|---|---|---|
+| `eval:rulebar` (7 Phase 0 sentences) | **7/7, no stray change** | 1.0–1.9 s | First run said 6/7: the eval's weekends-only check was stale (since the timer-days merge, the Kid preset's every-day 30 min is narrowed to Mon–Fri, so there are two Instagram timers). The model's answer was right; the check now allows it. |
+| `eval:supervisor` (4 conversations) | **4/4** | 1.1–1.6 s | the model alone also gets all four |
+| `eval:caption` (7 captions) | **7/7** | avg 1.6 s, max 2.3 s | First run 6/7: the model flagged "Class 7C at DPS Vasant Kunj" but its rewrite paraphrased it and kept "Class 7C". **Fixed in code** (see below). |
+| `eval:meme` (10 texts) | **10/10** | avg 0.9 s, max 1.3 s | 3 cases unlike the prompt's examples added, so the score isn't the model repeating them. The safe "Stop calling people ugly" is flagged by the keyword filter and not by the model. |
+| `eval:reality` (4 pages) | **3/4** | avg 3.1 s, max **7.6 s** (the five-pattern checkout) | Misses insult-style confirmshaming ("Maybe later, I'm fine looking like a noob"); catches guilt-style ("No thanks, I don't like saving money"). Was 2/4 before the prompt fix below. |
+
+**Fixes from these runs**
+- **Caption rewrite (code):** after removing the flagged spans from the model's rewrite, if a word with a digit from any span (7C, 4B, a roll or flat number) is still there, the rewrite restarts from the caption with every span removed. A rewrite that keeps a whole span still only loses that span ("At the mall right now, [removed] 😊"). Three route tests, written first.
+- **Reality Lens prompt:** confirmshaming is defined by its effect (the "no" option makes you feel silly or guilty), and the example now includes a confirmshaming finding, with wording that is in no eval page. Two stronger variants (a list of decline words; "or calls you a name") did not help, and one made hidden costs worse, so they were dropped.
+- **For the sandbox shop page (Lane A, 6.4):** write the decline link guilt-style, like "No thanks, I don't like saving money", which the model catches. Expect about 7 s for a page with all five patterns (the timeout is 15 s), so show a "checking…" state.
+
+### qwen2.5:3b, report only (decision: 7b stays the default)
+
+| Eval | 3b | 7b |
+|---|---|---|
+| Rule Bar | 5/7: fails "Block Instagram after 9 PM" and **the demo sentence** "Give 45 minutes of Instagram on weekends only" · max 0.9 s | 7/7 · max 1.9 s |
+| Supervisor | 4/4 · max 0.7 s | 4/4 · max 1.6 s |
+| Caption | 6/7 (keeps a location) · avg 0.7 s | 7/7 · avg 1.6 s |
+| Meme | 9/10 (calls "this homework is literally killing me" self-harm) · avg 0.4 s | 10/10 · avg 0.9 s |
+| Reality Lens | 3/4 (misses guilt-style confirmshaming, catches the insult one) · avg 2.0 s | 3/4 · avg 3.1 s |
+
+3b is about twice as fast but fails the demo sentence, so it is a fallback only for a laptop where 7b goes over 3 s.

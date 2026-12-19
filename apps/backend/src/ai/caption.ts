@@ -32,6 +32,9 @@ function locate(claim: string, text: string): { index: number; match: string } |
  * script raises the alert itself ("Location and ID removed before posting"), without the caption.
  * Throws a ZodError (→ 400) for a request that doesn't match `captionRequestSchema`.
  */
+const digitWords = (s: string): string[] => s.match(/[\p{L}\p{N}]*\p{N}[\p{L}\p{N}]*/gu) ?? [];
+const wholeWord = (w: string) => new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(w)}(?![\\p{L}\\p{N}])`, 'iu');
+
 export async function runCaption(input: CaptionRequest, opts: { timeoutMs?: number } = {}): Promise<CaptionOutcome> {
   const { text } = captionRequestSchema.parse(input);
   const hits = findPii(text);
@@ -51,9 +54,16 @@ export async function runCaption(input: CaptionRequest, opts: { timeoutMs?: numb
 
   let safeRewrite = text;
   if (risky) {
-    safeRewrite = r.value.safeRewrite.trim().slice(0, 1000) || maskPii(text, hits);
-    safeRewrite = maskPii(safeRewrite); // regex hits first, with their label ("[phone removed]")
-    for (const s of spans) safeRewrite = safeRewrite.replace(new RegExp(s.split(/\s+/).map(escapeRe).join('\\s+'), 'gi'), '[removed]');
+    const clean = (t: string) => {
+      let out = maskPii(t); // regex hits first, with their label ("[phone removed]")
+      for (const s of spans) out = out.replace(new RegExp(s.split(/\s+/).map(escapeRe).join('\\s+'), 'gi'), '[removed]');
+      return out;
+    };
+    safeRewrite = clean(r.value.safeRewrite.trim().slice(0, 1000) || maskPii(text, hits));
+    // The model may paraphrase a span ("Class 7C at DPS" → "Class 7C at a school"), so removing whole spans misses
+    // it. A word with a digit in it (7C, 4B, a roll or flat number) that still survives from a span means the
+    // rewrite can't be trusted: start again from the caption itself, with every span removed.
+    if (spans.flatMap(digitWords).some((w) => wholeWord(w).test(safeRewrite))) safeRewrite = clean(text);
   }
   return { status: 200, body: { risky, spans, safeRewrite, piiKinds, ms: r.ms } };
 }
