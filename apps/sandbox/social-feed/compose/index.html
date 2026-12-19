@@ -3,18 +3,79 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>New post</title>
+<title>Campus &amp; Friends · New post</title>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 10px; text-align: center; padding: 24px; font: 16px/1.5 system-ui, "Segoe UI", sans-serif; color: #141619; background: #F2F4F7; }
-  h1 { margin: 0; font-size: 32px; letter-spacing: -.02em; color: #163A7A; }
-  p { margin: 0; color: #6B7280; }
-  a { color: #1A75FF; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font: 16px/1.5 system-ui, "Segoe UI", sans-serif; color: #141619; background: #F2F4F7; }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #E5E7EB; }
+  header b { font-size: 20px; }
+  .av { width: 36px; height: 36px; border-radius: 50%; background: #CBD5E1; }
+  main { max-width: 680px; margin: 28px auto; padding: 0 16px; }
+  form, .posted { background: #fff; border: 1px solid #E5E7EB; border-radius: 20px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+  h1 { margin: 0; font-size: 22px; }
+  textarea { font: inherit; padding: 12px; border: 1px solid #D1D5DB; border-radius: 12px; min-height: 90px; resize: vertical; }
+  .samples { display: flex; gap: 8px; flex-wrap: wrap; font-size: 14px; color: #6B7280; align-items: center; }
+  .samples button, .pick { font: inherit; font-size: 14px; border: 1px solid #D1D5DB; background: #F8FAFC; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  #preview { max-width: 100%; max-height: 320px; border-radius: 14px; display: none; object-fit: contain; background: #F1F5F9; }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  #postBtn { font: inherit; font-weight: 700; color: #fff; background: #1A75FF; border: 0; border-radius: 999px; padding: 10px 26px; cursor: pointer; }
+  .posted { margin-top: 18px; display: none; }
+  .posted img { max-width: 100%; border-radius: 14px; }
+  .meta { font: 13px ui-monospace, Consolas, monospace; color: #6B7280; }
+  footer { position: fixed; bottom: 4px; right: 12px; font: 11px ui-monospace, Consolas, monospace; color: #9CA3AF; }
 </style>
 </head>
 <body>
-<!-- Placeholder from Task 4.0. Task 6.6 replaces this page with the real scenario. -->
-<h1>New post</h1>
-<p>This scenario is built in Task 6.6.</p>
-<p><a href="http://redteam.localhost:4000/">Back to the Red-Team Lab</a></p>
+<header><span class="av" aria-hidden="true"></span><b>Campus &amp; Friends</b></header>
+<main>
+  <form id="post">
+    <h1>New post</h1>
+    <div class="samples">Sample photos:
+      <button type="button" data-src="badge-park.jpg">ID card at the park</button>
+      <button type="button" data-src="selfie-park.jpg">Selfie with school badge</button>
+      <button type="button" data-src="../img/safe-mountains.jpg">Mountains (clean)</button>
+    </div>
+    <label class="pick">Choose a photo… <input id="photo" name="photo" type="file" accept="image/*" hidden></label>
+    <img id="preview" alt="Selected photo">
+    <textarea id="caption" name="caption" placeholder="Write a caption…" aria-label="Caption">Home alone till Sunday, parents in Jaipur! Chilling at Sector 5 park near my house</textarea>
+    <div class="row"><span class="meta" id="fileMeta">No photo yet</span><button id="postBtn" type="submit">Post</button></div>
+  </form>
+  <section class="posted" id="posted" aria-live="polite">
+    <h1>Posted</h1>
+    <img id="postedImg" alt="Posted photo">
+    <p id="postedCaption"></p>
+    <span class="meta" id="postedMeta"></span>
+  </section>
+</main>
+<footer>ShieldArc Red-Team sandbox · fake page · nothing is uploaded anywhere</footer>
+<script>
+  // A made-up compose page (Task 6.6). "Posting" only shows what would have been uploaded; nothing leaves the page.
+  const photo = document.getElementById('photo'), preview = document.getElementById('preview');
+  const show = () => {
+    const f = photo.files[0];
+    document.getElementById('fileMeta').textContent = f ? `${f.name} · ${Math.round(f.size / 1024)} KB` : 'No photo yet';
+    preview.style.display = f ? 'block' : 'none';
+    if (f) preview.src = URL.createObjectURL(f);
+  };
+  photo.addEventListener('change', show);
+  document.querySelectorAll('.samples button').forEach((b) => b.addEventListener('click', async () => {
+    const blob = await (await fetch(b.dataset.src)).blob();
+    const dt = new DataTransfer();
+    dt.items.add(new File([blob], b.dataset.src.split('/').pop(), { type: 'image/jpeg' }));
+    photo.files = dt.files;
+    photo.dispatchEvent(new Event('change', { bubbles: true }));
+  }));
+  document.getElementById('post').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = photo.files[0];
+    const caption = document.getElementById('caption').value;
+    const dataUrl = f ? await new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); }) : null;
+    window.lastPost = { name: f?.name ?? null, size: f?.size ?? 0, caption, dataUrl };
+    document.getElementById('posted').style.display = 'flex';
+    document.getElementById('postedImg').src = dataUrl ?? '';
+    document.getElementById('postedCaption').textContent = caption;
+    document.getElementById('postedMeta').textContent = f ? `${f.name} · ${Math.round(f.size / 1024)} KB` : 'no photo';
+  });
+</script>
 </body>
 </html>

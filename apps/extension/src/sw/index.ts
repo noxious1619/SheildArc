@@ -7,6 +7,7 @@ import { ensureOffscreen } from './offscreenManager';
 import { checkIn, fromBreathingPage, onSelfHarm } from './selfHarm';
 import { onLookalike } from './lookalike';
 import { lockedVerdict, onSupervise, superviseMsgSchema } from './supervisor';
+import { captionMsgSchema, doxxAlertSchema, ocrMsgSchema, onCaption, onDoxxAlert, onOcr } from './doxxing';
 import { getCachedPolicy, onServerPolicy } from './policyCache';
 import { resetLocal, status, tick, type UsageCtx } from './usage';
 
@@ -123,6 +124,23 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
       if (!r.success || !fromPinPage(sender)) { respond(null); return; }
       void onPinOverride(r.data, sender, (a) => queueAlert(a, transport)).then(respond);
       return true;
+    }
+    case 'sa:ocrImage': {
+      const r = ocrMsgSchema.safeParse(m);
+      if (!r.success || sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
+      void onOcr(r.data.src).then(respond, () => respond(null));
+      return true;
+    }
+    case 'sa:caption': {
+      const r = captionMsgSchema.safeParse(m);
+      if (!r.success || sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
+      void onCaption(r.data.text).then(respond);
+      return true;
+    }
+    case 'sa:doxxAlert': {
+      const r = doxxAlertSchema.safeParse(m);
+      if (r.success && sender.id === chrome.runtime.id && sender.tab) onDoxxAlert(r.data, sender, (a) => queueAlert(a, transport));
+      return;
     }
     case 'sa:supervise': {
       const r = superviseMsgSchema.safeParse(m);
