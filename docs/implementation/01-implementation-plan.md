@@ -447,15 +447,21 @@ test('listAlerts filters by severity and text', ...);
 - `requireToken(token?: string): boolean`
 - `createRequest(db, r): PermissionRequest`, `decide(db, id, approved, extraMin): PermissionRequest`. On approval it calls `addGrant` for today's `dateKey` with `expiresAt = now + grantSeconds(extraMin, judgeDemoMode)` (shared helper; Judge Mode 10 min → 20 s). Deciding an already-decided request throws.
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `correct PIN → token`
   - `3 wrong → 4th returns lockedUntil even if correct`
   - `lock expires after 60 s (inject now)`
   - `failed attempt writes a pin alert`
   - `approve adds grant {domain, extraMin:10, dateKey: today, expiresAt: now + 600 s}` (Judge Mode: + 20 s)
   - `deciding twice throws`
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5:** Commit: `feat(backend): PIN gate with lockout and ask-permission store`.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5:** Commit: `feat(backend): PIN gate with lockout and ask-permission store`.
+
+**Done 13 Dec:** 19 tests (backend 61/61, shared 34/34, lint clean). Additions to the interfaces above:
+- `listRequests(db, status?)`, newest first, for Task 1.6's `GET /api/permissions?status=pending`.
+- `decide(db, id, approved, extraMin, { now?, judgeDemoMode? })`: **1.6 must pass `getState().judgeDemoMode`**. Status update and grant are one transaction, so an invalid `extraMin` leaves the request pending.
+- `clearTokens()` for tests and 1.5's demo reset. `checkPin` and `requireToken` take an optional `now`.
+- While locked, the PIN isn't checked and no alert is added.
 
 ### Task 1.5: Tamper rules and system state
 
