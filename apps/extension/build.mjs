@@ -16,6 +16,8 @@ for (const [from, to] of [
   ['src/content/blur.css', 'blur.css'],
   ['src/pages/breathing.html', 'breathing.html'],
   ['src/pages/breathing.css', 'breathing.css'],
+  ['src/pages/popup.html', 'popup.html'],
+  ['src/pages/popup.css', 'popup.css'],
 ]) cpSync(from, `dist/${to}`);
 copyVendor('dist'); // tesseract worker, core and English data for the offscreen OCR
 for (const w of [400, 600, 700]) {
@@ -23,7 +25,7 @@ for (const w of [400, 600, 700]) {
 }
 
 const ctx = await esbuild.context({
-  entryPoints: { sw: 'src/sw/index.ts', offscreen: 'src/offscreen/offscreen.ts', blocked: 'src/pages/blocked.ts', pin: 'src/pages/pin.ts', breathing: 'src/pages/breathing.ts' },
+  entryPoints: { sw: 'src/sw/index.ts', offscreen: 'src/offscreen/offscreen.ts', blocked: 'src/pages/blocked.ts', pin: 'src/pages/pin.ts', breathing: 'src/pages/breathing.ts', popup: 'src/pages/popup.ts' },
   bundle: true, format: 'esm', target: 'chrome121', outdir: 'dist', sourcemap: watch ? 'inline' : false, logLevel: 'info',
   minify: !watch, legalComments: 'none', // TF.js + the bundled model are ~7 MB unminified
   plugins: [{ name: 'no-cdn', setup: (b) => b.onEnd((r) => { if (!r.errors.length) stripCdn('dist/offscreen.js'); }) }], // tesseract.js defaults

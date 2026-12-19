@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>ShieldArc</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <header>
+    <span class="logo" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24"><path d="M3 5.5 8 9l4-5 4 5 5-3.5-2.2 9.3C17.6 18.8 15 21 12 21s-5.6-2.2-6.8-6.2Z" fill="#1A75FF"/><path d="m8.3 12.4 2.6 2.6 4.8-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+    <b>ShieldArc</b>
+    <span class="pill" id="status" role="status"><span class="dot"></span><span id="statusText">…</span></span>
+    <button class="ext" id="dash" title="Open the parent dashboard" aria-label="Open the parent dashboard">↗</button>
+  </header>
+  <main>
+    <div class="two">
+      <section class="card">
+        <span class="lab">ACTIVE PRESET</span>
+        <strong class="big" id="preset">…</strong>
+        <span class="chip blue" id="guards"></span>
+      </section>
+      <section class="card">
+        <span class="lab">SCREEN-TIME LEFT</span>
+        <div class="row"><strong class="big" id="left">—</strong><span class="chip green" id="grant" hidden></span></div>
+        <div class="bar" id="bar" aria-hidden="true"></div>
+        <span class="sub mono" id="timerSite"></span>
+      </section>
+    </div>
+    <section class="card">
+      <div class="row"><b>Active Tab Guards</b><span class="sub" id="sync"></span></div>
+      <div class="grid" id="toggles"></div>
+      <p class="note">Changing a guard needs the Parent PIN.</p>
+    </section>
+  </main>
+  <section class="hud" aria-label="On-Device X-Ray HUD">
+    <div class="row"><span class="eye" aria-hidden="true">◉</span><b>On-Device X-Ray HUD</b><span class="chip live">LIVE</span></div>
+    <div class="two">
+      <div class="tile"><span class="lab">INTERNET REQUESTS</span><strong class="mono" id="egress">—</strong><span class="sub">Requests to the internet by ShieldArc: <span id="egressN">—</span></span></div>
+      <div class="tile"><span class="lab">LOCAL INFERENCE AVG</span><strong class="mono sky" id="avg">—</strong><span class="chip dark">On-Device AI · NSFWJS</span></div>
+    </div>
+    <p class="sub" id="tabTitle">Current Tab Inspection</p>
+    <ul id="images"></ul>
+    <p class="foot"><span class="dot"></span>Zero content uploaded: no raw images, chats or browsing history ever leave the laptop.</p>
+  </section>
+</body>
+</html>
