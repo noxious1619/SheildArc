@@ -988,6 +988,14 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [ ] **Steps 2–4:** FAIL → implement → PASS.
 - [ ] **Step 5:** Commit: `feat: reality lens dark-pattern callouts`.
 
+**Backend part done (Lane B); the content script, the `shop/` sandbox page and the callouts are Lane A.** The boxes above stay open until `src/content/realityLens.ts` exists (the `anchor()` test is Lane A's).
+
+**Added while building (Task 6.4, backend):**
+- Contract (PR #34): `packages/shared/src/realityLens.ts` has `darkPatternSchema`, `DARK_PATTERN_LABELS` (callout headings), the request/verdict/response schemas, `findPhrase(text, phrase)` (exact, then ignoring case, whitespace runs and the apostrophe kind; under 3 characters never matches) and `keepFoundFindings` (D17). The content script can use `findPhrase` on each text node.
+- `POST /api/ai/reality-lens {text}` needs **no PIN token** (the extension calls it). It returns `{ findings: {phrase, pattern, explain}[], ms }`: only phrases that are really in `text`, in page order and the page's own wording, one per phrase, at most 8, `explain` ≤ 200 characters. Nothing is logged, stored or ledgered; the content script raises any alert itself, without page text.
+- `max_tokens: 450` and a **15 s** timeout (a whole page is a longer call than a chat turn, and it runs when the child asks, not on page load). Errors: 503 `Local AI Engine Offline`, 504 `timeout`, 502 `invalid`, 400 for text that is blank or over 4000 characters.
+- Tests: `test/realityLensRoute.test.ts` (6, written first), including the plan's "findings not present in text are filtered". Live eval `npm run eval:reality -w apps/backend` (4 made-up pages): **not run yet, Ollama was down**; record it in findings/03 with Task 7.3.
+
 ### Task 6.5: Meme Shield (OCR + local LLM, cut item #1)
 
 **Files:** Create `src/offscreen/ocr.ts`, `src/ai/meme.ts`; extend `blur.ts`. Test: `test/meme.test.ts`
