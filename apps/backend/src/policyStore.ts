@@ -4,6 +4,7 @@ import {
 } from '@shieldarc/shared';
 import type { DatabaseSync } from 'node:sqlite';
 import { tx } from './db';
+import { appendLedger } from './ledger';
 
 const KEY = 'policy';
 
@@ -29,7 +30,9 @@ const next = (cur: PolicyConfig) => ({ version: cur.version + 1, updatedAt: new 
 export function applyPreset(db: DatabaseSync, id: PresetId): PolicyConfig {
   return tx(db, () => {
     const cur = getPolicy(db);
-    return writePolicy(db, { ...clonePreset(id), ...next(cur) });
+    const written = writePolicy(db, { ...clonePreset(id), ...next(cur) });
+    appendLedger(db, { kind: 'policy', summary: `Preset set to ${id[0]!.toUpperCase()}${id.slice(1)}`, data: { version: written.version, preset: id } });
+    return written;
   });
 }
 
@@ -42,15 +45,20 @@ export function applyPatch(db: DatabaseSync, patch: PolicyPatch): PolicyConfig {
   return tx(db, () => {
     const cur = getPolicy(db);
     const { enableArcade: _ignored, ...p } = policyPatchSchema.parse(patch);
-    return writePolicy(db, { ...cur, ...p, ...next(cur) });
+    const written = writePolicy(db, { ...cur, ...p, ...next(cur) });
+    const keys = Object.keys(p);
+    appendLedger(db, { kind: 'policy', summary: `Policy updated: ${keys.length ? keys.join(', ') : 'no changes'}`, data: { version: written.version, keys } });
+    return written;
   });
 }
 
-/** Stores one approved grant. On a timed domain the day's grants add up; on a hard block each lifts it until its `expiresAt`. */
-export function addGrant(db: DatabaseSync, g: Grant): PolicyConfig {
+/** Stores one grant and ledgers it (`audit`) in the same transaction. On a timed domain the day's grants add up; on a hard block each lifts it until its `expiresAt`. */
+export function addGrant(db: DatabaseSync, g: Grant, audit?: { summary: string; data?: unknown }): PolicyConfig {
   return tx(db, () => {
     const cur = getPolicy(db);
     const grant = grantSchema.parse(g);
-    return writePolicy(db, { ...cur, grants: [...cur.grants, grant], ...next(cur) });
+    const written = writePolicy(db, { ...cur, grants: [...cur.grants, grant], ...next(cur) });
+    appendLedger(db, audit ? { kind: 'policy', ...audit } : { kind: 'policy', summary: `Added ${grant.extraMin} min for ${grant.domain}`, data: { domain: grant.domain, extraMin: grant.extraMin } });
+    return written;
   });
 }

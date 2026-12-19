@@ -4,7 +4,7 @@ import type { WebSocket } from 'ws';
 import { addAlert } from './alertsStore';
 import { createRequest } from './permissions';
 import { getPolicy } from './policyStore';
-import { getState } from './system';
+import { getState, setSync } from './system';
 import { recordHeartbeat } from './tamper';
 import { saveUsage } from './usageStore';
 
@@ -20,10 +20,31 @@ export interface Hub {
 export function createHub(db: DatabaseSync, now: () => number): Hub {
   const clients = new Map<WebSocket, { kind?: 'extension' | 'dashboard' }>();
   let beat: ReturnType<Hub['lastHeartbeat']> = null;
+  // When each policy version went out, and the newest version the extension has already confirmed.
+  const writtenAt = new Map<number, number>();
+  let ackedVersion = 0;
 
   const send = (s: WebSocket, m: ServerMsg) => { if (s.readyState === 1) s.send(JSON.stringify(m)); };
   const broadcast = (m: ServerMsg) => { for (const s of clients.keys()) send(s, m); };
   const policyMsg = (): ServerMsg => ({ type: 'policy', policy: getPolicy(db) });
+  /** Remembers when a version was written (first broadcast), for the sync time. Keeps the last 20 only. */
+  const noteWritten = () => {
+    const v = getPolicy(db).version;
+    if (!writtenAt.has(v)) writtenAt.set(v, now());
+    for (const old of [...writtenAt.keys()].slice(0, -20)) writtenAt.delete(old);
+  };
+  /**
+   * The first heartbeat that carries the newest version is the extension's proof it applied it:
+   * measure from the write, store it, broadcast `system` once. Further heartbeats change nothing.
+   */
+  const noteApplied = (b: { at: number; policyVersion: number; dnrRuleCount: number }) => {
+    const latest = getPolicy(db).version;
+    if (b.policyVersion < latest || ackedVersion >= latest) return;
+    ackedVersion = latest;
+    const wrote = writtenAt.get(latest);
+    setSync({ appliedVersion: latest, syncMs: wrote === undefined ? null : Math.max(0, Math.round(b.at - wrote)), dnrRuleCount: b.dnrRuleCount, at: new Date(b.at).toISOString() });
+    broadcast(systemMsg());
+  };
   const systemMsg = (): ServerMsg => ({ type: 'system', state: getState(now()) });
 
   /** A queued alert keeps the time it happened, unless that is junk or in the future. */
@@ -44,6 +65,7 @@ export function createHub(db: DatabaseSync, now: () => number): Hub {
         if (client.kind !== 'extension') return; // only the extension can prove the extension is alive
         beat = { at: now(), policyVersion: msg.policyVersion, dnrRuleCount: msg.dnrRuleCount };
         recordHeartbeat(beat.at);
+        noteApplied(beat);
         return;
       case 'alert':
         addAlert(db, msg.alert, { at: queuedTime(msg.queuedAt) }); // broadcast by the alert listener
@@ -73,7 +95,7 @@ export function createHub(db: DatabaseSync, now: () => number): Hub {
       socket.on('close', () => clients.delete(socket));
     },
     broadcast,
-    broadcastPolicy: () => broadcast(policyMsg()),
+    broadcastPolicy: () => { noteWritten(); broadcast(policyMsg()); },
     broadcastSystem: () => broadcast(systemMsg()),
     lastHeartbeat: () => beat,
   };
