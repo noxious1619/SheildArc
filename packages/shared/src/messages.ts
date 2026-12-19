@@ -13,6 +13,10 @@ export const permissionRequestSchema = z.object({
 export const systemStateSchema = z.object({
   judgeDemoMode: z.boolean(), devMode: z.boolean(), gracefulPauseUntil: z.string().nullable(),
   extensionOnline: z.boolean(), aiEngineOnline: z.boolean(), policyLocked: z.boolean(), egressCount: z.number().int().min(0),
+  // Measured by the backend from the extension's heartbeat (Task 5.3). Optional so older clients still parse it.
+  sync: z.object({
+    appliedVersion: z.number().int(), syncMs: z.number().int().nullable(), dnrRuleCount: z.number().int().min(0), at: z.string(),
+  }).optional(),
 });
 
 export const clientMsgSchema = z.discriminatedUnion('type', [
