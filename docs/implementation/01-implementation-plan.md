@@ -428,8 +428,14 @@ test('selfharm alert with free text is rejected by the shared schema', () => {
 test('listAlerts filters by severity and text', ...);
 ```
 
-- [ ] **Step 2–4:** Run → FAIL → implement (`node:crypto` `createHash('sha256')`; canonical JSON = keys sorted recursively) → PASS.
-- [ ] **Step 5:** Commit: `feat(backend): hash-chained ledger and alert store`.
+- [x] **Step 2–4:** Run → FAIL → implement (`node:crypto` `createHash('sha256')`; canonical JSON = keys sorted recursively) → PASS. **23 tests** (backend 42/42 in total), including the four listed plus: each entry links to the one before it; editing the `data` column breaks the chain; deleting an entry breaks it at the gap; **rewriting a row *and* its own hash still breaks it at the next entry** (the strongest attack available to someone holding the db file); `data` round-trips through canonical JSON; a ledgered self-harm alert carries no search words; `listAlerts` treats LIKE wildcards as literal text.
+- [x] **Step 5:** Commit: `feat(backend): hash-chained ledger and alert store`.
+
+**`tx()` is now re-entrant** (`db.ts`): `addAlert` calls `appendLedger`, and SQLite has no nested `BEGIN`. The outermost call owns the transaction; inner calls use a `SAVEPOINT`, so an inner failure rolls back only its own writes. Task 1.4's `decide` → `addGrant` and 1.5's `resetDemo` need the same. Covered by `test/db.test.ts` (6 tests).
+
+**`verifyLedger` reports `brokenAt`** as the first entry that doesn't add up. For a row whose own hash was forged too, that is the entry *after* it, because its `prevHash` still points at the original — which is the point of the chain.
+
+**Alerts are ledgered** when severity is `critical`/`high`, or when the source is `tamper`/`pin`/`policy`/`system`, as one entry either way. The alert row and its ledger entry are written in one transaction, so the audit log can never disagree with the feed.
 
 ### Task 1.4: PIN auth and permissions
 

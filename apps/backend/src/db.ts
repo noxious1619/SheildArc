@@ -64,15 +64,28 @@ export function openDb(path: string): DatabaseSync {
   return db;
 }
 
-/** Runs `fn` in a transaction: either every write lands or none does. */
+const depth = new WeakMap<DatabaseSync, number>();
+
+/**
+ * Runs `fn` in a transaction: either every write lands or none does.
+ *
+ * Re-entrant, because stores call each other (`addAlert` → `appendLedger`, `decide` → `addGrant`)
+ * and SQLite has no nested `BEGIN`. The outermost call owns the real transaction; inner calls use a
+ * savepoint, so an inner failure rolls back only its own writes and the caller can still carry on.
+ */
 export function tx<T>(db: DatabaseSync, fn: () => T): T {
-  db.exec('BEGIN IMMEDIATE');
+  const level = depth.get(db) ?? 0;
+  const sp = `sa_sp_${level}`;
+  db.exec(level === 0 ? 'BEGIN IMMEDIATE' : `SAVEPOINT ${sp}`);
+  depth.set(db, level + 1);
   try {
     const out = fn();
-    db.exec('COMMIT');
+    db.exec(level === 0 ? 'COMMIT' : `RELEASE ${sp}`);
     return out;
   } catch (e) {
-    db.exec('ROLLBACK');
+    db.exec(level === 0 ? 'ROLLBACK' : `ROLLBACK TO ${sp}; RELEASE ${sp}`);
     throw e;
+  } finally {
+    depth.set(db, level);
   }
 }
