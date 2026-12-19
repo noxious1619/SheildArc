@@ -19,7 +19,13 @@ const cases: Array<{ text: string; expect: string; /** the only patch keys this 
   { text: 'Hide YouTube Shorts and block tiktok.com', expect: 'Shorts hidden, tiktok.com blocked', only: [],
     ok: (p) => p.shortsHider && !!entry(p, 'tiktok.com')?.enabled },
   { text: 'Give 45 minutes of Instagram on weekends only', expect: 'instagram.com 45 min on [0,6]', only: ['timers'],
-    ok: (p) => sameJson(p.timers.find((t) => t.domain === 'instagram.com'), { domain: 'instagram.com', dailyLimitMin: 45, days: [0, 6] }) },
+    // Since the timer-days merge (ruleActions), the Kid preset's every-day 30 min is narrowed to Mon–Fri, so there
+    // are two Instagram timers. Right = one 45 min timer on Sat+Sun, and no other Instagram timer on those days.
+    ok: (p) => {
+      const ig = p.timers.filter((t) => t.domain === 'instagram.com');
+      return ig.some((t) => sameJson(t, { domain: 'instagram.com', dailyLimitMin: 45, days: [0, 6] }))
+        && ig.every((t) => t.dailyLimitMin === 45 || (t.days !== undefined && !t.days.includes(0) && !t.days.includes(6)));
+    } },
   { text: 'Turn on strict blur and the chatbot supervisor', expect: 'strict, imageShield and chatbotSupervisor on', only: [],
     ok: (p) => p.sensitivity === 'strict' && p.guards.imageShield && p.guards.chatbotSupervisor },
   { text: 'Allow Physics videos but block gaming videos during study hours', expect: 'reported unsupported, no new block', only: [],

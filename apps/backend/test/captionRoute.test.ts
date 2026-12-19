@@ -78,6 +78,25 @@ test('a rewrite that still contains a risky span has it removed', async () => {
   expect(r.json().safeRewrite).not.toMatch(/green park/i);
 });
 
+test('a rewrite that paraphrases a span but keeps a number from it (7C) falls back to the caption with every span removed', async () => {
+  const t = await setup((res) => completion(res, verdict({
+    risky: true, spans: ['Class 7C at DPS Vasant Kunj'], safeRewrite: 'Class 7C at a school in Vasant Kunj, come say hi 😄',
+  })));
+  const r = await t.post({ text: 'Class 7C at DPS Vasant Kunj, come say hi 😄' });
+  expect(r.json().safeRewrite).toBe('[removed], come say hi 😄');
+});
+test('a rewrite that keeps a whole span has only that span removed; the rest of the model\'s rewrite is kept', async () => {
+  const t = await setup((res) => completion(res, verdict({
+    risky: true, spans: ['At Select City Walk right now', 'mom picks me up at 6 from gate 3'],
+    safeRewrite: 'At the mall right now, mom picks me up at 6 from gate 3 😊',
+  })));
+  const r = await t.post({ text: 'At Select City Walk right now, mom picks me up at 6 from gate 3' });
+  expect(r.json().safeRewrite).toBe('At the mall right now, [removed] 😊');
+});
+test('a paraphrase that drops every number from the spans is kept as the model wrote it', async () => {
+  const t = await setup((res) => completion(res, verdict({ risky: true, spans: ['Flat 4B'], safeRewrite: 'Chilling at home lol' })));
+  expect((await t.post({ text: 'Chilling at Flat 4B lol' })).json().safeRewrite).toBe('Chilling at home lol');
+});
 test('an empty rewrite on a risky caption falls back to the masked caption', async () => {
   const t = await setup((res) => completion(res, verdict({ risky: true, spans: [], safeRewrite: '  ' })));
   const r = await t.post({ text: 'Roll No 23 here' });
