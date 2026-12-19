@@ -11,7 +11,8 @@
     "smoke": "node smoke/phase2.smoke.mjs",
     "smoke:e2e": "node smoke/e2e.smoke.mjs",
     "smoke:blur": "node smoke/blur.smoke.mjs",
-    "smoke:selfharm": "node smoke/selfharm.smoke.mjs"
+    "smoke:selfharm": "node smoke/selfharm.smoke.mjs",
+    "smoke:lookalike": "node smoke/lookalike.smoke.mjs"
   },
   "devDependencies": {
     "@fontsource/plus-jakarta-sans": "^5.3.1",
