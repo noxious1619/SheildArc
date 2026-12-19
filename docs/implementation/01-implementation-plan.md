@@ -1058,7 +1058,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 **Files:** Append the results to `docs/plans/03-tamper-drills.md` under "Resilience drills".
 
 - [ ] **Backend killed** (`Ctrl+C`) mid-scenario: blocks, timers, blur and self-harm still work; Supervisor/Rule Bar show "Local AI Engine Offline"; on restart, the queued alerts appear with their original times (Review Focus #1).
-- [ ] **Ollama killed:** `aiEngineOnline` goes false within 15 s (the backend pings `/v1/models` every 15 s); the UI chips update; restarting Ollama recovers without restarting the backend.
+- [x] **Ollama killed:** `aiEngineOnline` goes false within 15 s (the backend pings `/v1/models` every 15 s); the UI chips update; restarting Ollama recovers without restarting the backend. *(19 Dec, real Ollama on Dishant's laptop: false in 4.2–14.8 s, back in about 9 s, same backend PID. It found that "online" came before the model had loaded, so the first call after a restart timed out; fixed, so online now means the model answered. `docs/plans/drills/ollama-restart-watch.mjs`; results in `drills/backend-drills-results.md`. Re-run it on Lokesh's laptop.)*
 - [ ] **Chrome restarted** while locked: no tamper alert; policy and usage are intact (Review Focus #2).
 - [ ] **Wi-Fi off for the whole run:** every scenario passes.
 - [ ] **Clock at 20:59 → 21:01** (change the Windows time): bedtime starts within 1 min.

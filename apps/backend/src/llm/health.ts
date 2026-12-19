@@ -20,6 +20,11 @@ async function check(): Promise<boolean> {
 /**
  * Pings the model server every 15 s so the Task 7.1 drill sees `aiEngineOnline` go false within 15 s of
  * killing Ollama, and recover without a backend restart. `onChange` runs only when the value flips.
+ *
+ * Online means **ready**: when the server comes back, the model still has to load (about 9 s for 7b after an
+ * Ollama restart), and a call in that window times out. So coming back runs the warm-up first, and `warmUp()`
+ * sets the flag only once the model has answered. A failed warm-up stays offline and the next check tries again;
+ * no second check starts while a warm-up is still running.
  */
 export function startLlmHealth({ intervalMs = 15_000, onChange }: { intervalMs?: number; onChange: () => void }): () => void {
   let busy = false;
@@ -27,14 +32,14 @@ export function startLlmHealth({ intervalMs = 15_000, onChange }: { intervalMs?:
     if (busy) return;
     busy = true;
     try {
-      const online = await check();
-      if (online === getState().aiEngineOnline) return;
-      setAiEngineOnline(online);
-      onChange();
-      if (online) {
-        // Load the model now, so the next Rule Bar call doesn't pay for it.
-        void warmUp().then(() => { if (getState().aiEngineOnline !== online) onChange(); });
+      const was = getState().aiEngineOnline;
+      if (!(await check())) {
+        if (was) { setAiEngineOnline(false); onChange(); }
+        return;
       }
+      if (was) return;
+      await warmUp(); // sets aiEngineOnline: true only if the model answered
+      if (getState().aiEngineOnline) onChange();
     } finally {
       busy = false;
     }

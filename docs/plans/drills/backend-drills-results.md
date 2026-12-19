@@ -33,6 +33,25 @@ Ollama port 11434 is never touched). The real-Ollama version of drill 3 is still
 | | **Model server restarted** | recovers in 15.0 s, **same backend PID** (no backend restart); Supervisor 200 again |
 | | No request left the laptop (`egressCount`) | 0 |
 
+## Drill 3 with the real Ollama (19 Dec, qwen2.5:7b)
+
+`SHIELDARC_PIN=<test PIN> node docs/plans/drills/ollama-restart-watch.mjs .` starts a backend on a throwaway database and
+watches while a person quits Ollama from the tray and starts it again from the Start menu.
+
+| | Before the fix | After the fix |
+|---|---|---|
+| Ollama quit → next AI call | 503 "Local AI Engine Offline" in 8 ms | 503 in 9 ms |
+| Ollama quit → `aiEngineOnline` false | 4.2 s | 14.8 s (depends where in the 15 s cycle it falls) |
+| Ollama back → `aiEngineOnline` true | 8.7 s | 8.9 s |
+| **First Supervisor call after that** | ❌ **504 timeout after 8 s** | ✅ **200 in 1.1 s** |
+| Backend restarted? | no, same PID | no, same PID |
+
+**What was wrong:** the health check set the engine online as soon as `/v1/models` answered, and only then started the
+warm-up. After an Ollama restart the 7b model takes about 9 s to load into GPU memory, so the dashboard said "online"
+while every AI call in that window timed out. **Fix** (`apps/backend/src/llm/health.ts`): coming back runs the warm-up
+first, and the flag turns true only when the model has answered. A failed warm-up stays offline and is retried on the
+next check. Two tests in `test/llmHealth.test.ts`, written first.
+
 ## Dashboard while the backend is down (manual, in-app browser, live dashboard dev server)
 
 - The Control Room header chip went from **Backend connected** to **Backend offline** within 5 s of the kill; the page
@@ -45,5 +64,5 @@ Ollama port 11434 is never touched). The real-Ollama version of drill 3 is still
 
 ## Still to do (joint, on the demo laptop)
 - [ ] Extension half of "backend killed": blocks, timers, blur and self-harm keep working; alerts queue and flush with their original times.
-- [ ] Drill 3 with the **real Ollama** (quit it from the tray, restart from the Start menu); expect the same ~15 s.
+- [ ] Drill 3 with the real Ollama on **Lokesh's laptop** (`ollama-restart-watch.mjs`). Done on Dishant's, above.
 - [ ] Chrome restarted while locked; Wi-Fi off for the whole run; clock 20:59 → 21:01.

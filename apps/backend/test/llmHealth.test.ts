@@ -6,6 +6,7 @@ import { getState, initSystem } from '../src/system';
 const MODEL = 'qwen2.5:7b'; // the default
 let calls: string[];
 let modelsReply: () => Response | Promise<Response>;
+let chatReply: () => Response | Promise<Response>;
 let stop: () => void;
 
 const models = (...ids: string[]) => () => new Response(JSON.stringify({ data: ids.map((id) => ({ id })) }));
@@ -18,11 +19,12 @@ beforeEach(() => {
   initSystem(openDb(':memory:'));
   calls = [];
   modelsReply = models(MODEL);
+  chatReply = () => new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }));
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input);
     calls.push(url);
-    if (url.endsWith('/chat/completions')) return new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }));
+    if (url.endsWith('/chat/completions')) return chatReply();
     return modelsReply();
   });
 });
@@ -98,4 +100,35 @@ test('the check has a 2 s timeout, and the stop function stops the interval', as
   const before = calls.length;
   await tick();
   expect(calls).toHaveLength(before);
+});
+
+test('7.1 drill: after Ollama restarts it is online only once the model answers, not while it is still loading', async () => {
+  const onChange = vi.fn();
+  let loaded!: () => void;
+  chatReply = () => new Promise<Response>((r) => { loaded = () => r(new Response(JSON.stringify({ choices: [] }))); });
+  stop = startLlmHealth({ onChange });
+  await tick(); // /models answers, the model starts loading (~9 s for 7b after a restart)
+  expect(getState().aiEngineOnline).toBe(false);
+  expect(onChange).not.toHaveBeenCalled();
+  await tick(); // still loading: no second warm-up
+  expect(calls.filter((u) => u.endsWith('/chat/completions'))).toHaveLength(1);
+  expect(getState().aiEngineOnline).toBe(false);
+  loaded();
+  await flush(); await flush();
+  expect(getState().aiEngineOnline).toBe(true);
+  expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+test('a model that fails to load stays offline, and the next check tries again', async () => {
+  const onChange = vi.fn();
+  chatReply = () => new Response('model failed to load', { status: 500 });
+  stop = startLlmHealth({ onChange });
+  await tick();
+  expect(getState().aiEngineOnline).toBe(false);
+  expect(onChange).not.toHaveBeenCalled();
+  chatReply = () => new Response(JSON.stringify({ choices: [] }));
+  await tick();
+  expect(calls.filter((u) => u.endsWith('/chat/completions'))).toHaveLength(2);
+  expect(getState().aiEngineOnline).toBe(true);
+  expect(onChange).toHaveBeenCalledTimes(1);
 });
