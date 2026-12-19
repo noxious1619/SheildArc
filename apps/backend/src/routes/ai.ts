@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
-import { superviseRequestSchema } from '@shieldarc/shared';
+import { captionRequestSchema, superviseRequestSchema } from '@shieldarc/shared';
 import { ruleBarBodySchema, runRuleBar } from '../ai/ruleBar';
 import { runSupervisor } from '../ai/supervisor';
+import { runCaption } from '../ai/caption';
 import type { Ctx } from './context';
 
 export function aiRoutes(app: FastifyInstance, { db, auth }: Ctx): void {
@@ -16,6 +17,13 @@ export function aiRoutes(app: FastifyInstance, { db, auth }: Ctx): void {
   // already restrict browser callers to the extension and the dashboard. It returns a verdict and writes nothing.
   app.post('/api/ai/supervise', async (req, reply) => {
     const r = await runSupervisor(superviseRequestSchema.parse(req.body));
+    return reply.code(r.status).send(r.body);
+  });
+
+  // Task 6.6. No PIN token, like the Supervisor: the extension's compose-page script calls it with the caption only
+  // (never the photo). It returns a verdict and a rewrite, and writes nothing.
+  app.post('/api/ai/caption', async (req, reply) => {
+    const r = await runCaption(captionRequestSchema.parse(req.body));
     return reply.code(r.status).send(r.body);
   });
 }
