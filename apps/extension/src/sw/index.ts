@@ -8,6 +8,7 @@ import { checkIn, fromBreathingPage, onSelfHarm } from './selfHarm';
 import { onLookalike } from './lookalike';
 import { lockedVerdict, onSupervise, superviseMsgSchema } from './supervisor';
 import { captionMsgSchema, doxxAlertSchema, ocrMsgSchema, onCaption, onDoxxAlert, onOcr } from './doxxing';
+import { memeMsgSchema, onMeme } from './meme';
 import { lensAlertMsgSchema, lensMsgSchema, onLensAlert, onRealityLens } from './realityLens';
 import { getCachedPolicy, onServerPolicy } from './policyCache';
 import { resetLocal, status, tick, type UsageCtx } from './usage';
@@ -111,6 +112,12 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
       const r = tickSchema.pick({ host: true }).safeParse(m);
       if (!r.success) { respond(null); return; }
       void usageCtx().then((c) => status(r.data.host, new Date(), c)).then(respond);
+      return true;
+    }
+    case 'sa:meme': {
+      const r = memeMsgSchema.safeParse(m);
+      if (!r.success || sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
+      void onMeme(r.data.url, sender, (a) => queueAlert(a, transport)).then(respond, () => respond(null));
       return true;
     }
     case 'sa:classify': {

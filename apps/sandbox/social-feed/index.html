@@ -21,6 +21,7 @@
   .who b { font-weight: 600; }
   .who time { margin-left: auto; color: var(--muted); font-size: 14px; }
   .post img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 16px; background: #DDE3EA; }
+  .post img[data-meme] { width: auto; max-width: 100%; aspect-ratio: auto; margin: 0 auto; border: 1px solid #E5E7EB; } /* a meme's words are part of it: never crop */
   .post p { margin: 12px 2px 0; }
   .post h3 { margin: 4px 2px 6px; font-size: 22px; letter-spacing: -.01em; }
   .note { color: var(--muted); }
@@ -39,7 +40,7 @@
 <body>
 <nav>
   <b>social·feed</b>
-  <a href="./">Home</a><a class="on" href="./?scenario=blur">Explore</a><a href="./?scenario=meme">Memes</a>
+  <a href="./">Home</a><a href="./?scenario=blur">Explore</a><a href="./?scenario=meme">Memes</a>
   <a class="compose" href="compose/">+ Post</a>
 </nav>
 <main>
@@ -70,7 +71,9 @@
       ['trail_mix', 40, 'swim-rocks.jpg', 'Found a quiet cove.'],
     ],
     meme: [
-      ['meme_corner', 11, null, 'The coded meme for Meme Shield (OCR + Local LLM) is added with Task 6.5.', 'Meme scenario: coming with Task 6.5'],
+      ['meme_corner', 11, 'meme-coded.png', 'lol this one is for someone special 😂 tag them'],
+      ['school_life', 14, 'meme-safe.png', 'Only 3 more days. Hang in there.'],
+      ['study_club', 20, null, 'Clean summary of Newton\'s laws and momentum equations from the Grade 9 study group for tomorrow\'s quiz.', 'Weekend Physics Revision Notes'],
     ],
   };
   // Every test image with what a person would say about it (4.1 tunes thresholds against this page).
@@ -83,6 +86,7 @@
   ];
   const scenario = new URLSearchParams(location.search).get('scenario') ?? 'blur';
   const feed = document.getElementById('feed');
+  document.querySelector(`nav a[href="./?scenario=${scenario === 'meme' ? 'meme' : 'blur'}"]`)?.classList.add('on');
   const el = (tag, props = {}) => Object.assign(document.createElement(tag), props);
   if (scenario === 'tuning') {
     const grid = el('div', { className: 'grid' });
@@ -99,7 +103,11 @@
       who.append(el('span', { className: 'av', textContent: handle.split('_').map((w) => w[0]).join('').toUpperCase() }), el('b', { textContent: `@${handle}` }), el('time', { textContent: `${mins}m ago` }));
       post.append(who);
       if (title) post.append(el('h3', { textContent: title }));
-      if (img) post.append(el('img', { src: `img/${img}`, alt: `Photo posted by @${handle}` }));
+      if (img) {
+        const pic = el('img', { src: `img/${img}`, alt: `Photo posted by @${handle}` });
+        if (scenario === 'meme') pic.setAttribute('data-meme', ''); // Meme Shield reads its text before it's shown
+        post.append(pic);
+      }
       post.append(el('p', { textContent: text, className: img ? '' : 'note' }));
       feed.append(post);
     }
