@@ -49,7 +49,7 @@ type Queue = (a: AlertInput) => Promise<void>;
 
 const hostOf = (url?: string) => { try { return new URL(url ?? '').hostname; } catch { return ''; } };
 
-async function pausedUntil(host: string): Promise<number> {
+export async function pausedUntil(host: string): Promise<number> {
   const { blurPause } = await chrome.storage.session.get('blurPause');
   return (blurPause as Record<string, number> | undefined)?.[host] ?? 0;
 }

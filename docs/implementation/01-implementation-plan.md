@@ -1047,9 +1047,9 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - Candidates: images NSFWJS marked safe, ≥ 200×200, and either `data-meme` (sandbox) or with OCR text ≥ 12 chars.
 - `POST /api/ai/meme {text}` → `{ harmful: boolean; category: 'hate'|'self_harm'|'bullying'|'sexual'|'none'; reason: string }`
 - Harmful → re-blur with the label "Meme Shield · OCR + Local LLM: Caught" and the comparison chip "Keyword filter: Missed" (only when a keyword check on the same text found nothing, so the chip is true). Alert `high`/`meme`.
-- [ ] **Step 1: Failing tests:** `keyword-chip shown only when keyword check misses`; `OCR text < 12 chars → skip LLM`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS. **Offline check** with Wi-Fi off on the sandbox meme.
-- [ ] **Step 5:** Commit: `feat: meme shield with local OCR and LLM`.
+- [x] **Step 1: Failing tests:** `keyword-chip shown only when keyword check misses`; `OCR text < 12 chars → skip LLM`.
+- [x] **Steps 2–4:** FAIL → implement → PASS. **Offline check** with Wi-Fi off on the sandbox meme. *(Headless: every non-local host unresolvable, `egressCount` 0. Real Wi-Fi off: guided session.)*
+- [x] **Step 5:** Commit: `feat: meme shield with local OCR and LLM`.
 
 **Backend part done (Lane B); OCR in the offscreen document, the re-blur, the chip and the alert are Lane A.** OCR stays in the extension (decision 09 didn't move it). The boxes above stay open until `src/offscreen/ocr.ts` and the `blur.ts` changes exist.
 
@@ -1058,6 +1058,21 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - `POST /api/ai/meme {text}` needs **no PIN token** (the extension calls it). It returns `{ harmful, category, reason, keywordHits, ms }` (`keywordHits` is an addition, computed on the same text so the chip can't lie). Text under 12 characters is a 400 before the model is called. Not harmful → `category: 'none'`, `reason: ''`. "Harmful, category none" contradicts itself: asked twice, then 502 `invalid` (code never guesses a category). `reason` ≤ 200 characters, and the prompt asks for it without quoting the text.
 - `max_tokens: 150`, default 8 s timeout. Errors: 503 `Local AI Engine Offline`, 504 `timeout`, 502 `invalid`. Nothing is logged, stored or ledgered; the extension raises `high`/`meme` without the text.
 - Tests: `test/memeRoute.test.ts` (8, written first). Live eval `npm run eval:meme -w apps/backend` (10 made-up texts, including the keyword-free demo meme): **10/10 on 7b** (19 Dec), about 0.9 s on average. Details in findings/03, Task 7.3 part 2.
+
+**Added while building (Task 6.5, extension, 19 Dec):**
+- `src/offscreen/ocr.ts` and `scripts/copy-vendor.mjs` were already built in Task 6.6. `ocr()` now also takes a page image URL (fetched like the classifier: no cookies, no redirects, ≤ 20 MB), after the SW's `fetchable()` check.
+- `src/shared/meme.ts`: `memeStep` (the contract's `shouldCheckMeme`), `memeOverlay` (label plus the chip only when true), and `memeAlert` → `high`/`meme`, "Harmful meme hidden", site · category (· "keyword filter missed it"), never the text or the reason. `memeCandidate` (≥ 200×200) lives in `memeSize.ts` so blur.js doesn't bundle zod (still 5 KB). 5 tests, written first.
+- `src/sw/meme.ts` (`sa:meme`): guard and pause checks, `fetchable()`, OCR in the offscreen document (shared with anti-doxxing), then only the text (≤ 1000 chars) goes to `/api/ai/meme`. One alert per image per tab per 10 min.
+- `content/blur.ts`: an image NSFWJS calls safe and ≥ 200×200 is read in a queue, one at a time.
+  - A `data-meme` slot stays hidden until read; any other image shows at once and is re-blurred if harmful.
+  - The overlay reads "Meme Shield · OCR + Local LLM: Caught · N ms" (OCR + LLM, measured), with the "Keyword filter: Missed" chip and Parent PIN Override.
+  - Local AI down → a held slot shows "Couldn't check" (fail closed).
+- Sandbox: `social-feed/?scenario=meme` has two self-drawn memes (no licence needed):
+  - `meme-coded.png`: a cute cat, "Everyone would be happier / if you just disappeared" (no keyword);
+  - `meme-safe.png`: "Me waiting for the bell / on the last day of school".
+
+  Meme images are never cropped.
+- Smoke `npm run smoke:meme -w apps/extension` (real backend, `qwen2.5:7b`): **13/13**. The coded meme is caught in about 1.8 s (self-harm, chip shown), the safe one is shown, ordinary photos are unaffected, it fails closed with the backend down, and `egressCount` is 0. The blur (26/26), doxxing (25/25) and popup (20/20) smokes still pass.
 
 ### Task 6.6: Pre-send anti-doxxing (Screen 9 design, D15/D17)
 

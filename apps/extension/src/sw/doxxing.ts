@@ -16,6 +16,11 @@ export const doxxAlertSchema = z.object({
 
 export async function onOcr(src: string): Promise<unknown> {
   if (!(await getCachedPolicy()).guards.antiDoxxing) return { error: 'off', ms: 0 };
+  return ocrInOffscreen(src);
+}
+
+/** OCR in the offscreen document (shared with Meme Shield). */
+export async function ocrInOffscreen(src: string): Promise<unknown> {
   // Just after the offscreen document is created its listener may not be up yet ("Receiving end does not exist"):
   // retry briefly rather than report "no text" for a photo that was never read.
   for (let i = 0; ; i++) {
