@@ -16,7 +16,8 @@
     "smoke:supervisor": "node smoke/supervisor.smoke.mjs",
     "smoke:doxxing": "node smoke/doxxing.smoke.mjs",
     "smoke:popup": "node smoke/popup.smoke.mjs",
-    "smoke:resilience": "node smoke/resilience.smoke.mjs"
+    "smoke:resilience": "node smoke/resilience.smoke.mjs",
+    "smoke:realitylens": "node smoke/realitylens.smoke.mjs"
   },
   "devDependencies": {
     "@fontsource/plus-jakarta-sans": "^5.3.1",
