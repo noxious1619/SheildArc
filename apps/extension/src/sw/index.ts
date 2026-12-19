@@ -4,6 +4,7 @@ import { flushQueue, queueAlert, type Transport } from './alertQueue';
 import { applyPolicy } from './applyPolicy';
 import { classifyMsgSchema, fromPinPage, onClassify, onOpenPin, onPinOverride, onPinTabChanged, onPinWindowClosed, pinMsgSchema } from './blur';
 import { ensureOffscreen } from './offscreenManager';
+import { checkIn, fromBreathingPage, onSelfHarm } from './selfHarm';
 import { getCachedPolicy, onServerPolicy } from './policyCache';
 import { resetLocal, status, tick, type UsageCtx } from './usage';
 
@@ -121,6 +122,15 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
       void onPinOverride(r.data, sender, (a) => queueAlert(a, transport)).then(respond);
       return true;
     }
+    case 'sa:selfHarm':
+      if (sender.id === chrome.runtime.id && sender.tab && typeof m.url === 'string' && m.url.length < 8192) {
+        void onSelfHarm(m.url, sender, (a) => queueAlert(a, transport));
+      }
+      return;
+    case 'sa:checkIn':
+      if (!fromBreathingPage(sender)) { respond(null); return; }
+      void checkIn((a) => queueAlert(a, transport)).then(() => transport.connected()).then((connected) => respond({ connected }));
+      return true;
     case 'sa:openPin':
       if (sender.id === chrome.runtime.id && sender.tab) void onOpenPin(sender);
       return;
