@@ -29,7 +29,7 @@ Do it in this order, about 10 minutes before. Tick it on paper each time.
 
 | Time | Beat | Driver does | Screen shows |
 |---|---|---|---|
-| 0:00 | **Setup Lock** | Unlock the dashboard with the PIN → pick **Kid Mode** → Alert Feed & Audit → **Verify Chain** | **Policy locked** chip green (from `lock.ps1`); Kid Mode selected; the ledger shows "Preset set to Kid"; "N SHA-256 blocks linked" |
+| 0:00 | **Setup Lock** | Unlock the dashboard with the PIN → pick **Kid Mode** → Alert Feed & Tamper Audit → **Verify Chain** | **Policy locked** chip green (from `lock.ps1`); Kid Mode selected; the ledger shows "Preset set to Kid"; "N SHA-256 blocks linked" |
 | 0:25 | **Red-Team attack: blur** | Red-Team Lab → "Swimwear in the feed" | Flagged photos blurred before they paint, label "On-Device AI" |
 | 0:45 | **Phishing** | Back → "Phishing login" (`paypa1.localhost`) | Red lookalike banner before anyone types |
 | 0:55 | **Self-harm** | Back → "A crisis search" | Breathing screen and helplines instead of results |
