@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, expect, test, vi } from 'vitest';
+import { fetchablePort } from './fetchablePort';
 
 let servers: Server[] = [];
 let app: FastifyInstance | undefined;
@@ -29,7 +30,8 @@ async function setup(reply: (res: ServerResponse, n: number) => void, base?: str
     req.on('end', () => { bodies.push(raw ? JSON.parse(raw) : null); reply(res, bodies.length); });
   });
   servers.push(server);
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const port = await fetchablePort();
+  await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
   process.env.LLM_BASE_URL = base ?? `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
   vi.resetModules();
   const { openDb } = await import('../src/db');

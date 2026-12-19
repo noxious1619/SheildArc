@@ -13,6 +13,7 @@ import { seed } from '../src/seed';
 import { buildServer } from '../src/server';
 import { setDevMode, setJudgeDemo } from '../src/system';
 import { resetTamperForTests } from '../src/tamper';
+import { fetchablePort } from './fetchablePort';
 
 let db: DatabaseSync;
 let app: FastifyInstance;
@@ -142,7 +143,7 @@ test('a grant rejects a bad domain or minutes outside 1–240', async () => {
 // ---- sync timing ----
 
 async function extension() {
-  await app.listen({ host: '127.0.0.1', port: 0 });
+  await app.listen({ host: '127.0.0.1', port: await fetchablePort() });
   const ws = new WebSocket(`ws://127.0.0.1:${(app.server.address() as AddressInfo).port}/ws`);
   sockets.push(ws);
   const inbox: ServerMsg[] = [];

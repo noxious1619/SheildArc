@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { createServer, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, expect, test, vi } from 'vitest';
+import { fetchablePort } from './fetchablePort';
 
 // Fresh modules per test, pointed at a stub model server (the client reads LLM_BASE_URL once at load).
 let servers: Server[] = [];
@@ -32,7 +33,8 @@ async function setup(reply: (res: ServerResponse, n: number) => void) {
     req.on('end', () => { bodies.push(raw ? JSON.parse(raw) : null); reply(res, bodies.length); });
   });
   servers.push(server);
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
+  const port = await fetchablePort();
+  await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
   process.env.LLM_BASE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
   vi.resetModules();
   const { openDb } = await import('../src/db');

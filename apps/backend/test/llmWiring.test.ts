@@ -10,6 +10,7 @@ import { openDb } from '../src/db';
 import { seed } from '../src/seed';
 import { buildServer } from '../src/server';
 import { resetTamperForTests } from '../src/tamper';
+import { fetchablePort } from './fetchablePort';
 
 let db: DatabaseSync;
 let app: FastifyInstance;
@@ -27,7 +28,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function start(llm: NonNullable<Parameters<typeof buildServer>[0]['llm']>) {
   app = buildServer({ db, sandboxDir: 'unused', llm });
-  await app.listen({ host: '127.0.0.1', port: 0 });
+  await app.listen({ host: '127.0.0.1', port: await fetchablePort() });
   return `127.0.0.1:${(app.server.address() as AddressInfo).port}`;
 }
 const login = async (base: string) =>
@@ -70,7 +71,7 @@ test('startup: the warm-up runs after listen, health starts, and both stop clean
   app = buildServer({ db, sandboxDir: 'unused', llm: { warmUp, startHealth } });
   await app.ready();
   expect(warmUp).not.toHaveBeenCalled(); // not before listen
-  await app.listen({ host: '127.0.0.1', port: 0 });
+  await app.listen({ host: '127.0.0.1', port: await fetchablePort() });
   await vi.waitFor(() => expect(warmUp).toHaveBeenCalledTimes(1));
   expect(startHealth).toHaveBeenCalledTimes(1);
   await app.close();

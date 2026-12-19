@@ -10,6 +10,7 @@ import { openDb } from '../src/db';
 import { seed } from '../src/seed';
 import { buildServer, EXTENSION_ORIGIN, type ServerOptions } from '../src/server';
 import { resetTamperForTests } from '../src/tamper';
+import { fetchablePort } from './fetchablePort';
 
 let db: DatabaseSync;
 let app: FastifyInstance;
@@ -18,7 +19,7 @@ let sockets: WebSocket[] = [];
 
 async function start(monitor?: ServerOptions['monitor']) {
   app = buildServer({ db, sandboxDir: 'unused', monitor });
-  await app.listen({ host: '127.0.0.1', port: 0 });
+  await app.listen({ host: '127.0.0.1', port: await fetchablePort() });
   base = `127.0.0.1:${(app.server.address() as AddressInfo).port}`;
 }
 beforeEach(() => {
