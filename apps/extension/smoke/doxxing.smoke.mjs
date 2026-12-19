@@ -150,6 +150,16 @@ try {
   await sleep(1500);
   const x = await ctx.newPage();
   await x.goto('https://x.com/compose/post');
+  const MOUNT = join(ROOT, 'apps/sandbox/social-feed/img/safe-mountains.jpg');
+  await x.setInputFiles('#f', join(ROOT, 'apps/sandbox/social-feed/compose/selfie-park.jpg'));
+  await inModal(x).locator('#go').waitFor({ timeout: 30000 });
+  await x.setInputFiles('#f', MOUNT); // a second pick while the first is held
+  await sleep(300);
+  check('a second pick during the check is held too (input emptied, no events)', (await x.textContent('#seen')) === 'none' && (await x.evaluate(() => f.files.length)) === 0);
+  await inModal(x).locator('#cancel').click();
+  const g1 = await until(async () => { const t = await x.textContent('#got'); return t !== 'none' && t; }, 15000);
+  check('…the newest pick (clean) is checked next and handed over untouched', g1 === `safe-mountains.jpg ${readFileSync(MOUNT).length}`, g1 || '');
+  await x.evaluate(() => { got.textContent = 'none'; seen.textContent = 'none'; f.value = ''; });
   await x.setInputFiles('#f', join(ROOT, 'apps/sandbox/social-feed/compose/selfie-park.jpg'));
   await inModal(x).locator('#go').waitFor({ timeout: 30000 });
   check('no-form site: the site does not see the photo until it is checked (change, input or polling files)', (await x.textContent('#got')) === 'none' && (await x.textContent('#seen')) === 'none');

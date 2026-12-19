@@ -239,25 +239,38 @@ document.addEventListener('submit', (e) => {
 // 2) Sites without such a form (live single-page apps): hold a selected photo until it's checked. Both `input` (fires
 // first) and `change` are stopped, and the input is emptied (no events) so the site can't read `files` meanwhile.
 // shortcut: drag-and-drop and paste uploads don't pass through a file input and aren't held; cover them per live site.
-const holding = new WeakSet<HTMLInputElement>();
+const pending = new WeakMap<HTMLInputElement, File>(); // the newest pick waiting for its check
+const running = new WeakSet<HTMLInputElement>();
 const hold = (e: Event) => {
   const input = e.target;
   if (bypass || !(input instanceof HTMLInputElement) || input.type !== 'file' || formOf(input)) return;
-  if (holding.has(input)) { e.stopImmediatePropagation(); return; } // the `change` after the `input` we already hold
   const file = input.files?.[0];
+  if (running.has(input)) {
+    // A new pick while one is being checked: empty it too and check it next (the newest pick wins).
+    e.stopImmediatePropagation();
+    if (file) { pending.set(input, file); input.files = new DataTransfer().files; }
+    return;
+  }
   if (!file?.type.startsWith('image/')) return;
   e.stopImmediatePropagation();
-  holding.add(input);
+  pending.set(input, file);
   input.files = new DataTransfer().files;
+  running.add(input);
   void (async () => {
     try {
-      const info = await checkPhoto(file);
-      if (!photoRisky(info)) { setFile(input, file); return; }
-      const c = await modal(info, null, null, null, true);
-      if (c.action !== 'sanitize') return; // stays empty
-      setFile(input, await sanitize(info, c.blur));
-      void chrome.runtime.sendMessage({ type: 'sa:doxxAlert', gps: !!info.gps, photoKinds: c.blur ? [...new Set(info.regions.flatMap((r) => r.kinds))] : [], captionKinds: [], contextRisks: 0 }).catch(() => {});
-    } finally { holding.delete(input); }
+      for (let f = pending.get(input); f; f = pending.get(input)) {
+        pending.delete(input);
+        if (!f.type.startsWith('image/')) { setFile(input, f); continue; }
+        const info = await checkPhoto(f);
+        if (pending.has(input)) continue; // superseded while being read
+        if (!photoRisky(info)) { setFile(input, f); continue; }
+        const c = await modal(info, null, null, null, true);
+        if (pending.has(input)) continue;
+        if (c.action !== 'sanitize') { setFile(input, null); continue; }
+        setFile(input, await sanitize(info, c.blur));
+        void chrome.runtime.sendMessage({ type: 'sa:doxxAlert', gps: !!info.gps, photoKinds: c.blur ? [...new Set(info.regions.flatMap((r) => r.kinds))] : [], captionKinds: [], contextRisks: 0 }).catch(() => {});
+      }
+    } finally { running.delete(input); }
   })();
 };
 document.addEventListener('input', hold, true);
