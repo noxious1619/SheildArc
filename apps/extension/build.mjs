@@ -27,7 +27,7 @@ const ctx = await esbuild.context({
 });
 // Content scripts are classic scripts, so they are bundled as IIFE.
 const content = await esbuild.context({
-  entryPoints: { timer: 'src/content/timerOverlay.ts', shorts: 'src/content/shorts.ts', blur: 'src/content/blur.ts', selfharm: 'src/content/selfHarm.ts' },
+  entryPoints: { timer: 'src/content/timerOverlay.ts', shorts: 'src/content/shorts.ts', blur: 'src/content/blur.ts', selfharm: 'src/content/selfHarm.ts', lookalike: 'src/content/lookalike.ts' },
   bundle: true, format: 'iife', target: 'chrome121', outdir: 'dist', sourcemap: watch ? 'inline' : false, logLevel: 'info',
 });
 for (const c of [ctx, content]) {

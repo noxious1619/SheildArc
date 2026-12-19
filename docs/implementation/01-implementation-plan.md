@@ -821,15 +821,25 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ### Task 4.3: Lookalike and phishing banner (Senior strict)
 
-**Files:** Create `src/content/lookalike.ts`, `packages/shared/src/brands.ts`. Test: `packages/shared/test/lookalike.test.ts`
+**Files (as built, 19 Dec):** `apps/extension/src/shared/lookalike.ts` (`BRANDS`, `skeleton`, `punycodeToUnicode`, `lookalikeOf`), `src/content/lookalike.ts`, `src/sw/lookalike.ts`. Test: `apps/extension/test/lookalike.test.ts`; smoke: `smoke/lookalike.smoke.mjs` (`npm run smoke:lookalike -w apps/extension`).
+
+**Plan check (19 Dec), changed before building:**
+- **Lives in the extension, not `packages/shared`:** only the extension uses it, so there's no contract PR.
+- The test `xn--pypal-4ve.com` decodes to a **Cyrillic а**, which the digit map can't catch. So: a small RFC 3492 decoder (browsers have no API for it) plus a Cyrillic/Greek confusables map (`а с е һ і ј ӏ о р ԛ ѕ ԝ х у`, `α ε ι κ ν ο ρ τ υ χ`) next to `0→o 1→l 3→e 5→s rn→m vv→w`.
+- **"Levenshtein ≤ 2" would flag almost anything for short brands** (`sbi`, `paytm`, `apple` vs `apply.com`). Edits allowed by brand length: ≤ 5 letters exact skeleton only; 6–8 one edit; 9+ two.
+- Second-level suffixes (`co.in`, `co.uk`, …) so `google.co.in` and `sbi.co.in` aren't flagged; the brand name on any TLD (`amazon.in`) is treated as the brand.
+- **The brand's own name is real only on `.com`/`.net`/`.org`, a 2-letter country domain (incl. `co.in`-style) or its listed domain** (`onlinesbi.sbi`); `paypal.xyz` or `paypal.top` is flagged. Brand lookups use own keys only (`Object.hasOwn`), so `constructor.com` can't hit `Object.prototype` (security review, 19 Dec).
+- **"Has a password field" became "has anywhere to type"** (any visible input, textarea, iframe or contenteditable): phishing kits fake password boxes with text inputs or put the form in an iframe (security review). Known limit: a page written against ShieldArc can remove the banner; the alert is sent by the SW before it draws.
+- Two common phishing shapes added: the brand inside a hyphenated name (`paypal-login.com`) and as a subdomain of another site (`paypal.com.verify-account.net`). Known limit (shortcut comment): this also flags a brand's pages on shared hosts like `paypal.github.io`.
+- Registered **at runtime** while `lookalikeShield` is on (`document_end`); the SW re-derives the host from the sender and reads `lookalikeStrict`, the page only reports whether it has a password field. A login form added later (MutationObserver) brings the banner up.
 
 **Interfaces:**
-- `BRANDS`: about 25 brand domains (google, paypal, instagram, facebook, whatsapp, sbi, hdfcbank, icicibank, paytm, phonepe, amazon, flipkart, microsoft, apple, netflix…).
-- `lookalikeScore(host, brands)`: skeleton the registrable part (homoglyph map `0→o 1→l rn→m vv→w`, punycode decoded), then Levenshtein ≤ 2 against the brand label. The exact brand or its real subdomains return null.
-- The content script shows a red top banner "This site looks like **paypal.com** but isn't" when there's a score, **and** either the page has an `input[type=password]` or `lookalikeStrict` is on (then every match shows it). Alert `high`/`lookalike`.
-- [ ] **Step 1: Failing tests:** `paypa1.com → paypal`; `paypa1.localhost → paypal` (the sandbox page, so treat `localhost` as the suffix); `rnicrosoft.com → microsoft`; `xn--pypal-4ve.com → paypal`; `paypal.com → null`; `www.paypal.com → null`; `google.co.in → null`; `goggle.com → google`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS. **Manual check:** the sandbox phishing scenario shows the banner.
-- [ ] **Step 5:** Commit: `feat(ext): lookalike and phishing banner`.
+- `lookalikeOf(host): string | null`: the real site imitated (`'paypal.com'`), or null.
+- Banner: red bar on top, `role="alert"`, "This site looks like **paypal.com** but isn't. Don't type a password or bank details here. Checked by ShieldArc on this laptop.", **I understand** removes it. The brand is *not* in a mono font (Consolas draws `l` like `1`, the very trick being warned about). Alert `{high, lookalike, 'Lookalike site warned', '<host> imitates <brand>', site}`, once per tab and host.
+- [x] **Step 1: Failing tests** (50 after the review): the plan's 8 cases plus `instagran`, `faceb00k`, `login.paypa1.co.in`, `paypal-login.com`, `secure-hdfcbank.in`, `paypal.com.verify-account.net`, the all-Cyrillic `xn--80ak6aa92e.com` (аррӏе → apple), a trailing dot; 19 nulls (`apply.com`, `sky.com`, `paytn.com`, `amazon.in`, `onlinesbi.sbi`, IPs, `localhost`…); skeleton and punycode decoding.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Smoke** (`smoke:lookalike`, 19 Dec, real backend, internet blocked): **14/14**. Banner on `paypa1.localhost` about 85 ms after navigation, before anyone types; names `paypal.com`; announced; alert in the feed (the first one after launch waits about 4.5 s for the socket's first connect; warm alerts arrive in a few ms); reload doesn't alert again; I understand removes it; normal site: no banner; lookalike name with nowhere to type: none until a text field is added; `lookalikeStrict` shows it on every lookalike page; guard off unregisters; on again re-registers. Screenshot checked.
+- [x] **Step 5:** Commit: `feat(ext): lookalike and phishing banner`.
 
 **Phase 4 gate:** the full fast-path demo runs in Airplane Mode: blur, self-harm and phishing.
 
