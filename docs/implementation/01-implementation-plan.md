@@ -1064,6 +1064,8 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [ ] **Clock at 20:59 → 21:01** (change the Windows time): bedtime starts within 1 min.
 - [ ] Commit: `docs: resilience drill results`.
 
+**Backend side done (Lane B, 19 Dec):** `docs/plans/drills/backend-drills.mjs` hard-kills the real backend mid-write, restarts it on the same database, and kills and restarts a stub model server (Ollama was down). 22/22 checks pass, twice: no data lost, ledger verifies, `integrity_check` ok, queued alerts keep their `queuedAt` time, `aiEngineOnline` flips in about 15 s both ways with the same backend PID. Results, plus the dashboard's behaviour with the backend down, are in `docs/plans/drills/backend-drills-results.md`, to move into `03-tamper-drills.md` once Task 3.2 creates it. The boxes above stay open for the joint run on the demo laptop (extension half, real Ollama, Chrome restart, Wi-Fi, clock).
+
 ### Task 7.2: Offline asset audit and egress proof
 
 *Script written early (with PR #1) and already part of `npm test`; this task tunes its host allowlist on the first real builds.*
