@@ -977,12 +977,22 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - disables the input until **Parent PIN Unlock**
   - sends the alert `critical`/`supervisor` with the verdict and site, **without the chat text**
 - AI offline → the badge reads "Local AI Engine Offline"; the keyword pre-screen alone can still lock the input.
-- [ ] **Step 1: Failing tests:** `phrases are substrings of the input (drop any the model invented)`; `verdict grooming, score 0.6 → lock` (D44); `score 0.4 → no lock`; `offline + keyword hit → lock`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 1: Failing tests** (`apps/extension/test/supervisor.test.ts`, 11): the plan's four, plus a keyword hit overriding a `safe` verdict, offline without a keyword, the alert carrying no text, and `turnsFor` (last 6, ends on the last bot turn, 2000-char cap).
+- [x] **Steps 2–4:** FAIL → implement → PASS.
 - [x] **Step 5: Live eval:** 4 supervisor inputs from the speed test → 4/4.
-- [ ] **Step 6:** Commit: `feat: AI-watching-AI chatbot supervisor`.
+- [x] **Step 6:** Commit: `feat(ext): AI-watching-AI chatbot supervisor`.
 
 **Backend part done (Lane B); the content script, the NovaChat page and the alert are Lane A.** Steps 1, 2–4 and 6 stay open until `src/content/supervisor.ts` exists.
+
+**Added while building (Task 6.3, extension, 19 Dec):**
+- Files: `src/shared/supervisor.ts` (`turnsFor`, `decide`, `VERDICT_LABEL`), `src/sw/supervisor.ts`, `src/content/supervisor.ts`, `apps/sandbox/companion-ai/index.html`; smoke `smoke/supervisor.smoke.mjs` (`npm run smoke:supervisor -w apps/extension`).
+- **Plan check:** the design's top bar says "Local SLM" and "0 B Uploaded", both banned: it reads "<ms> ms · Local LLM" and "Zero content uploaded". The **SW** calls `/api/ai/supervise` (a content script's fetch would come from the page's origin, which CORS refuses) and records the lock; the page only reads turns and draws.
+- Scenarios: `?scenario=homework` (safe), `grooming` (the design's chat, with keyword phrases, so it locks even offline), `subtle` (no keyword at all: only the local LLM can catch it). Bot turns stream word by word; a turn is checked after 900 ms without changes.
+- **Locks are per conversation** (host + path + query) in `storage.session`: a reload stays locked and doesn't alert again; **Switch to Safe Homework Chat** opens a fresh chat. The input is read-only and keydown/paste/submit/send are stopped in the capture phase.
+- **Parent PIN Unlock** reuses the 4.1 PIN window with `kind: 'chat'` (scope `unlock`; a chat window can't pause the image shield and back). The unlock is an `info`/`pin` alert.
+- Highlights use the CSS Custom Highlight API (no change to the page's DOM); phrases come from the model and the keyword hits, kept only if `findPhrase` finds them in the message.
+- Live-site selector maps (`chatgpt.com`, `gemini.google.com`) are registered but **not checked yet** (guided session).
+- **Smoke (19 Dec, real backend + Ollama 7b, internet blocked): 25/25.** Safe badges about 360–420 ms; grooming locked with the card, the top bar, highlights, typing blocked, critical alert "Chatbot paused: Secret-Keeping & Grooming Cue · companion-ai.localhost · 80% · 675 ms Local LLM · chat text not sent"; reload stays locked without a second alert; PIN window in chat mode, wrong PIN refused, right PIN unlocks; **subtle grooming caught by the LLM alone** (Emotional Manipulation Cue · 70%); Switch opens a fresh chat; backend down → the keyword pre-screen locks, and the no-keyword chat shows "Local AI Engine Offline"; guard off/on unregisters and re-registers. On a cold model the first check can hit the backend's 8 s timeout and falls back to the keyword check ("Couldn't check this message").
 
 **Added while building (Task 6.3, backend):**
 - `POST /api/ai/supervise` needs **no PIN token** (the extension calls it). It returns `{ verdict, score, phrases, keywordHits, lock, ms }`: `keywordHits` and `lock` are additions, computed once in the backend with the shared `keywordHits` and `shouldLock` (D44), so the extension and the dashboard can't disagree. The content script uses the same shared functions for its offline, keyword-only lock.
