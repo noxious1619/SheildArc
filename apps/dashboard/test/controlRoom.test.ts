@@ -1,7 +1,7 @@
 import { PRESETS, clonePreset, type PolicyConfig } from '@shieldarc/shared';
 import { describe, expect, test } from 'vitest';
 import {
-  AI_OFFLINE, AI_READY, ALL_LABELS, DEV_MODE_CONFIRM, GUARD_SUBTITLES, PRIVACY_TEXT, dailyLimitToday, minutesLeft,
+  AI_OFFLINE, AI_READY, ALL_LABELS, DEV_MODE_CONFIRM, GUARD_SUBTITLES, PRIVACY_TEXT, dailyLimitToday, gaugeText, minutesLeft, timerToday,
   syncChipText, timeAgo, usedSeconds,
 } from '../lib/controlRoom';
 import {
@@ -173,4 +173,31 @@ describe('wording', () => {
     expect(DEV_MODE_CONFIRM).toBe('Dev Mode pauses tamper alerts');
   });
   test('presets still intact', () => expect(PRESETS.kid.timers[0]?.dailyLimitMin).toBe(30));
+});
+
+describe('Instagram gauge in Judge Demo Mode (#20 review: same formula as the extension)', () => {
+  const monday = new Date(2026, 11, 14, 12, 0);
+  const today = '2026-12-14';
+  const grant = { domain: 'instagram.com', extraMin: 10, dateKey: today, expiresAt: '2026-12-14T13:00:00.000Z' };
+  const p = { timers: [{ domain: 'instagram.com', dailyLimitMin: 30 }], grants: [grant] };
+
+  test('judge on, 25 s used, 30-min limit, one 10-min grant → 25 s left (30 s + 20 s − 25 s)', () => {
+    expect(timerToday(p, 'instagram.com', monday, true, 25)).toEqual({ limitSec: 50, leftSec: 25 });
+  });
+  test('judge off: minutes, as before (30 + 10 min)', () => {
+    expect(timerToday(p, 'instagram.com', monday, false, 25)).toEqual({ limitSec: 2400, leftSec: 2375 });
+  });
+  test('never below 0; no timer today → null', () => {
+    expect(timerToday(p, 'instagram.com', monday, true, 999)!.leftSec).toBe(0);
+    expect(timerToday({ timers: [], grants: [] }, 'instagram.com', monday, true, 0)).toBeNull();
+  });
+  test('text: seconds and "demo" in Judge Mode, whole minutes otherwise', () => {
+    expect(gaugeText({ limitSec: 50, leftSec: 25 }, true)).toEqual({ left: '25 s', of: '50 s · demo' });
+    expect(gaugeText({ limitSec: 2400, leftSec: 2375 }, false)).toEqual({ left: '39 min', of: '40 min' });
+  });
+  test('the timer for today is the one whose days include today (non-overlapping timers, #12)', () => {
+    const split = { timers: [{ domain: 'instagram.com', dailyLimitMin: 30, days: [1, 2, 3, 4, 5] }, { domain: 'instagram.com', dailyLimitMin: 45, days: [0, 6] }], grants: [] };
+    expect(timerToday(split, 'instagram.com', monday, false, 0)!.limitSec).toBe(1800);
+    expect(timerToday(split, 'instagram.com', new Date(2026, 11, 13, 12, 0), false, 0)!.limitSec).toBe(2700);
+  });
 });

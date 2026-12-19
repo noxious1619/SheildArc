@@ -11,7 +11,7 @@ const REASONS: Record<PermissionRequest['reason'], string> = {
   homework: 'Homework', ten_mins: '10 more minutes', finish_message: 'Finish a message', arcade: 'Arcade reward',
 };
 
-function Row({ r, now }: { r: PermissionRequest; now: number }) {
+function Row({ r, now, judge }: { r: PermissionRequest; now: number; judge: boolean }) {
   // Pending until the socket removes the request (the backend's `permissionDecision`).
   const action = useConfirmed(true, (_sent, still) => !still);
   const decide = (approved: boolean) => action.run(() => api.decidePermission(r.id, approved, approved ? 10 : 0, tokenStore.get()));
@@ -25,14 +25,14 @@ function Row({ r, now }: { r: PermissionRequest; now: number }) {
       {r.note && <p className="mt-1 text-sm text-white/70">“{r.note}”</p>}
       <div className="mt-3 flex justify-end gap-2">
         <button type="button" disabled={action.busy} onClick={() => void decide(false)} className={`${pill} bg-white/10 text-white`}>Deny</button>
-        <button type="button" disabled={action.busy} onClick={() => void decide(true)} className={`${pill} bg-primary text-white`}>{action.busy ? 'Applying…' : 'Approve (+10 min)'}</button>
+        <button type="button" disabled={action.busy} onClick={() => void decide(true)} className={`${pill} bg-primary text-white`}>{action.busy ? 'Applying…' : judge ? 'Approve (+20 s · demo)' : 'Approve (+10 min)'}</button>
       </div>
       <InlineError message={action.error} />
     </li>
   );
 }
 
-export function RequestCard({ requests }: { requests: PermissionRequest[] }) {
+export function RequestCard({ requests, judge = false }: { requests: PermissionRequest[]; judge?: boolean }) {
   const now = useNow(30_000);
   const pending = requests.filter((r) => r.status === 'pending');
   return (
@@ -41,7 +41,7 @@ export function RequestCard({ requests }: { requests: PermissionRequest[] }) {
       {pending.length === 0 ? (
         <p className="mt-3 text-white/70">No requests right now.</p>
       ) : (
-        <ul className="mt-3 flex flex-col gap-3">{pending.map((r) => <Row key={r.id} r={r} now={now} />)}</ul>
+        <ul className="mt-3 flex flex-col gap-3">{pending.map((r) => <Row key={r.id} r={r} now={now} judge={judge} />)}</ul>
       )}
     </section>
   );

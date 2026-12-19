@@ -48,9 +48,9 @@ export function ControlRoom() {
           <BedtimeCard policy={policy} />
         </div>
         <div className="flex flex-col gap-5">
-          <RequestCard requests={requests} />
+          <RequestCard requests={requests} judge={state.judgeDemoMode} />
           <PrivacyCard state={state} />
-          <ScreenTimeGauge policy={policy} />
+          <ScreenTimeGauge policy={policy} judge={state.judgeDemoMode} />
         </div>
       </div>
       <div className="grid gap-5 lg:grid-cols-3">

@@ -1,4 +1,4 @@
-import { dateKey, type Grant, type SiteTimer, type SystemState } from '@shieldarc/shared';
+import { dateKey, grantSeconds, type Grant, type SiteTimer, type SystemState } from '@shieldarc/shared';
 import { GUARD_LABELS } from './unlock';
 
 export const GUARD_SUBTITLES: Record<keyof typeof GUARD_LABELS, string> = {
@@ -31,6 +31,27 @@ export function dailyLimitToday(p: { timers: SiteTimer[]; grants: Grant[] }, dom
   const key = dateKey(now);
   const extra = p.grants.filter((g) => g.domain === domain && g.dateKey === key).reduce((sum, g) => sum + g.extraMin, 0);
   return timer.dailyLimitMin + extra;
+}
+
+/**
+ * Today's timer in seconds, with the extension's own formula (apps/extension/src/sw/rules.ts): in Judge Demo Mode
+ * a limit minute is 1 s and a grant minute is 2 s (`grantSeconds`), so the gauge matches the block page and the
+ * countdown pill. No timer applies today → null.
+ */
+export function timerToday(p: { timers: SiteTimer[]; grants: Grant[] }, domain: string, now: Date, judge: boolean, usedSec: number): { limitSec: number; leftSec: number } | null {
+  const timer = p.timers.find((t) => t.domain === domain && (!t.days || t.days.includes(now.getDay())));
+  if (!timer) return null;
+  const key = dateKey(now);
+  const extra = p.grants.filter((g) => g.domain === domain && g.dateKey === key).reduce((sum, g) => sum + grantSeconds(g.extraMin, judge), 0);
+  const limitSec = (judge ? timer.dailyLimitMin : timer.dailyLimitMin * 60) + extra;
+  return { limitSec, leftSec: Math.max(0, limitSec - usedSec) };
+}
+
+/** What the gauge prints. Judge Demo Mode shows seconds and says "demo" (every number is measured or marked demo). */
+export function gaugeText(t: { limitSec: number; leftSec: number }, judge: boolean): { left: string; of: string } {
+  return judge
+    ? { left: `${t.leftSec} s`, of: `${t.limitSec} s · demo` }
+    : { left: `${Math.floor(t.leftSec / 60)} min`, of: `${Math.floor(t.limitSec / 60)} min` };
 }
 
 export const minutesLeft = (limitMin: number, usedSeconds: number): number => Math.max(0, Math.floor(limitMin - usedSeconds / 60));
