@@ -110,9 +110,9 @@ try {
 
   await page.goto(GOGGLE, { waitUntil: 'domcontentloaded' });
   await sleep(800);
-  check('lookalike name without a password field, strict off: no banner', (await bannerText(page)) === null);
-  await page.evaluate(() => { const i = document.createElement('input'); i.type = 'password'; document.body.append(i); });
-  check('a password field added later brings the banner up', (await until(() => bannerText(page), 3000, 20)) === 'present');
+  check('lookalike name with nowhere to type, strict off: no banner', (await bannerText(page)) === null);
+  await page.evaluate(() => { const i = document.createElement('input'); i.type = 'text'; document.body.append(i); });
+  check('any text field added later brings the banner up (fake password boxes count)', (await until(() => bannerText(page), 3000, 20)) === 'present');
   const t1 = Date.now();
   const a2 = await until(async () => (await lookAlerts()).find((a) => a.site === 'goggle.localhost'), 5000, 20);
   check('warm alert reaches the parent feed in < 1 s', !!a2 && Date.now() - t1 < 1000, `${Date.now() - t1} ms after the banner`);

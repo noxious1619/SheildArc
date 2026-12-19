@@ -125,7 +125,7 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
     }
     case 'sa:lookalike':
       if (sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
-      void onLookalike(m.password === true, sender, (a) => queueAlert(a, transport)).then(respond);
+      void onLookalike(m.form === true, sender, (a) => queueAlert(a, transport)).then(respond);
       return true;
     case 'sa:selfHarm':
       if (sender.id === chrome.runtime.id && sender.tab && typeof m.url === 'string' && m.url.length < 8192) {

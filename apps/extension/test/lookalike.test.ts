@@ -16,6 +16,9 @@ describe('lookalikeOf', () => {
     ['paypal.com.verify-account.net', 'paypal.com'], // brand as a subdomain of someone else's site
     ['PAYPA1.COM.', 'paypal.com'],
     ['xn--80ak6aa92e.com', 'apple.com'],
+    ['paypal.xyz', 'paypal.com'], // the brand's own name on a TLD it doesn't use
+    ['secure.paypal.top', 'paypal.com'],
+    ['paypal.localhost', 'paypal.com'],
   ])('%s → %s', (host, brand) => expect(lookalikeOf(host)).toBe(brand));
 
   it.each([
@@ -23,6 +26,8 @@ describe('lookalikeOf', () => {
     'apply.com', 'sky.com', 'abc.com', 'github.com', 'wikipedia.org', 'localhost', '127.0.0.1', 'social-feed.localhost',
     'paytn.com', // 5-letter brands only match exact lookalikes, never an edit
     'example.com', '', 'xn--invalid-.com',
+    'google.de', 'amazon.co.uk', 'paypal.net',
+    'constructor.com', 'my-constructor.com', 'tostring.net', '__proto__.com', 'hasownproperty.org', // Object.prototype names
   ])('%s → null', (host) => expect(lookalikeOf(host)).toBeNull());
 });
 

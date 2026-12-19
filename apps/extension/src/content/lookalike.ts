@@ -3,15 +3,18 @@
 import { lookalikeOf } from '../shared/lookalike';
 
 const brand = lookalikeOf(location.hostname);
-const hasPassword = () => !!document.querySelector('input[type="password" i]');
+// Any place to type counts, not just type=password: phishing kits fake password boxes with text inputs or iframes.
+const hasForm = () => !!document.querySelector('input:not([type="hidden" i]):not([type="submit" i]):not([type="button" i]), textarea, iframe, [contenteditable=""], [contenteditable="true"]');
 let shown = false;
 
-async function report(password: boolean) {
-  const r = (await chrome.runtime.sendMessage({ type: 'sa:lookalike', password }).catch(() => null)) as { show?: boolean; brand?: string } | null;
+async function report(form: boolean) {
+  const r = (await chrome.runtime.sendMessage({ type: 'sa:lookalike', form }).catch(() => null)) as { show?: boolean; brand?: string } | null;
   if (r?.show && r.brand && !shown) { shown = true; draw(r.brand); return true; }
   return false;
 }
 
+// shortcut: a page written against ShieldArc can remove this banner (open or closed shadow root alike);
+// the parent's alert is sent by the SW before it draws, so that part can't be stopped. Upgrade: an extension interstitial page.
 function draw(real: string) {
   const host = document.createElement('shieldarc-lookalike');
   const root = host.attachShadow({ mode: 'open' });
@@ -37,11 +40,11 @@ function draw(real: string) {
 }
 
 if (brand) {
-  void report(hasPassword()).then((ok) => {
-    if (ok || hasPassword()) return;
-    // Login forms are often added after load: report again once a password field appears.
+  void report(hasForm()).then((ok) => {
+    if (ok || hasForm()) return;
+    // Login forms are often added after load: report again once a place to type appears.
     const mo = new MutationObserver(() => {
-      if (!hasPassword()) return;
+      if (!hasForm()) return;
       mo.disconnect();
       void report(true);
     });

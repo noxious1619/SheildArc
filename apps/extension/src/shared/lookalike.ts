@@ -11,7 +11,7 @@ export const BRANDS: Readonly<Record<string, string>> = {
 };
 
 // Second-level suffixes, so google.co.in's site name is "google". shortcut: a short list, not the Public Suffix List; add entries when a real case needs one.
-const SUFFIX2 = new Set(['co.in', 'net.in', 'org.in', 'gov.in', 'ac.in', 'co.uk', 'org.uk', 'com.au', 'co.jp', 'com.br', 'co.za', 'com.sg']);
+const SUFFIX2: ReadonlySet<string> = new Set(['co.in', 'net.in', 'org.in', 'gov.in', 'ac.in', 'co.uk', 'org.uk', 'com.au', 'co.jp', 'com.br', 'co.za', 'com.sg']);
 
 // Cyrillic / Greek letters that render like Latin ones (Unicode confusables, the subset that matters for brand names).
 const CONFUSABLE: Record<string, string> = {
@@ -59,6 +59,12 @@ export function punycodeToUnicode(label: string): string | null {
   return String.fromCodePoint(...out);
 }
 
+// Own keys only: `in` would also match "constructor" or "toString" from Object.prototype.
+const isBrand = (label: string) => Object.hasOwn(BRANDS, label);
+// Where brands really live: .com/.net/.org or a country domain (google.de, amazon.co.uk). Anything else (paypal.xyz) is suspect.
+// shortcut: a brand's official site on a gTLD outside this list would need its exact domain in BRANDS (as onlinesbi.sbi).
+const OFFICIAL_TLD = /^(?:com|net|org|[a-z]{2}|(?:co|com|net|org|gov|ac)\.[a-z]{2})$/;
+
 function distance(a: string, b: string): number {
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
   for (let i = 1; i <= a.length; i++) {
@@ -76,7 +82,7 @@ const maxEdits = (brand: string) => (brand.length <= 5 ? 0 : brand.length <= 8 ?
 function imitated(raw: string): string | undefined {
   const s = skeleton(raw);
   for (const [brand, site] of Object.entries(BRANDS)) {
-    if (raw === brand) continue; // the real name (any TLD), checked by the caller
+    if (raw === brand) continue; // the exact name, judged by its TLD in lookalikeOf
     if (s === brand || (brand.length > 5 && distance(s, brand) <= maxEdits(brand))) return site;
   }
   return undefined;
@@ -95,12 +101,16 @@ export function lookalikeOf(host: string): string | null {
   const suffixLen = labels.length >= 3 && SUFFIX2.has(labels.slice(-2).join('.')) ? 2 : 1;
   if (labels.length <= suffixLen) return null;
   const name = labels[labels.length - suffixLen - 1]!;
-  if (name in BRANDS) return null; // the brand itself, e.g. amazon.in, mail.google.com
+  const suffix = labels.slice(-suffixLen).join('.');
+  if (isBrand(name)) {
+    // The brand's own name: real on its usual TLDs (amazon.in, mail.google.com), a lookalike on others (paypal.xyz).
+    return OFFICIAL_TLD.test(suffix) || `${name}.${suffix}` === BRANDS[name] ? null : BRANDS[name]!;
+  }
 
-  const byName = imitated(name) ?? name.split('-').filter((t) => t.length > 2).map((t) => (t in BRANDS ? BRANDS[t] : imitated(t))).find(Boolean);
+  const byName = imitated(name) ?? name.split('-').filter((t) => t.length > 2).map((t) => (isBrand(t) ? BRANDS[t] : imitated(t))).find(Boolean);
   if (byName) return byName;
   // paypal.com.verify-account.net: a brand name used as a subdomain of someone else's site.
   // shortcut: also flags a brand's own pages on shared hosts (paypal.github.io); the banner needs a password field unless strict, add an allowlist if one shows up.
-  const sub = labels.slice(0, -suffixLen - 1).find((l) => l in BRANDS);
+  const sub = labels.slice(0, -suffixLen - 1).find(isBrand);
   return sub ? BRANDS[sub]! : null;
 }
