@@ -994,7 +994,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - Contract (PR #34): `packages/shared/src/realityLens.ts` has `darkPatternSchema`, `DARK_PATTERN_LABELS` (callout headings), the request/verdict/response schemas, `findPhrase(text, phrase)` (exact, then ignoring case, whitespace runs and the apostrophe kind; under 3 characters never matches) and `keepFoundFindings` (D17). The content script can use `findPhrase` on each text node.
 - `POST /api/ai/reality-lens {text}` needs **no PIN token** (the extension calls it). It returns `{ findings: {phrase, pattern, explain}[], ms }`: only phrases that are really in `text`, in page order and the page's own wording, one per phrase, at most 8, `explain` ≤ 200 characters. Nothing is logged, stored or ledgered; the content script raises any alert itself, without page text.
 - `max_tokens: 450` and a **15 s** timeout (a whole page is a longer call than a chat turn, and it runs when the child asks, not on page load). Errors: 503 `Local AI Engine Offline`, 504 `timeout`, 502 `invalid`, 400 for text that is blank or over 4000 characters.
-- Tests: `test/realityLensRoute.test.ts` (6, written first), including the plan's "findings not present in text are filtered". Live eval `npm run eval:reality -w apps/backend` (4 made-up pages): **not run yet, Ollama was down**; record it in findings/03 with Task 7.3.
+- Tests: `test/realityLensRoute.test.ts` (6, written first), including the plan's "findings not present in text are filtered". Live eval `npm run eval:reality -w apps/backend` (4 made-up pages): **3/4 on 7b** (19 Dec), up to about 7 s for a page with all five patterns. It misses insult-style confirmshaming, so write the shop page's decline link guilt-style ("No thanks, I don't like saving money"). Details in findings/03, Task 7.3 part 2.
 
 ### Task 6.5: Meme Shield (OCR + local LLM, cut item #1)
 
@@ -1018,7 +1018,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - Contract (PR #34): `packages/shared/src/meme.ts` has `MEME_MIN_TEXT = 12` and `shouldCheckMeme(ocrText)` (whitespace collapsed; text with no letter or digit is noise), `memeCategorySchema`, the request/verdict/response schemas, the naive keyword baseline `MEME_KEYWORDS` / `memeKeywordHits`, and `memeChip(verdict, hits)` → `'Keyword filter: Missed'` only when harmful **and** no keyword hit. Both plan tests are there.
 - `POST /api/ai/meme {text}` needs **no PIN token** (the extension calls it). It returns `{ harmful, category, reason, keywordHits, ms }` (`keywordHits` is an addition, computed on the same text so the chip can't lie). Text under 12 characters is a 400 before the model is called. Not harmful → `category: 'none'`, `reason: ''`. "Harmful, category none" contradicts itself: asked twice, then 502 `invalid` (code never guesses a category). `reason` ≤ 200 characters, and the prompt asks for it without quoting the text.
 - `max_tokens: 150`, default 8 s timeout. Errors: 503 `Local AI Engine Offline`, 504 `timeout`, 502 `invalid`. Nothing is logged, stored or ledgered; the extension raises `high`/`meme` without the text.
-- Tests: `test/memeRoute.test.ts` (8, written first). Live eval `npm run eval:meme -w apps/backend` (7 made-up texts, including the keyword-free demo meme): **not run yet, Ollama was down**; record it in findings/03 with Task 7.3.
+- Tests: `test/memeRoute.test.ts` (8, written first). Live eval `npm run eval:meme -w apps/backend` (10 made-up texts, including the keyword-free demo meme): **10/10 on 7b** (19 Dec), about 0.9 s on average. Details in findings/03, Task 7.3 part 2.
 
 ### Task 6.6: Pre-send anti-doxxing (Screen 9 design, D15/D17)
 
@@ -1078,7 +1078,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ### Task 7.3: Performance pass
 
-- [ ] With everything running, record into `findings/03`: blur avg ms, Rule Bar ms, Supervisor ms, policy sync ms (dashboard chip), Reset Demo ms and peak RAM. Every number the UI shows must come from these live measurements.
+- [x] With everything running, record into `findings/03`: blur avg ms, Rule Bar ms, Supervisor ms, policy sync ms (dashboard chip), Reset Demo ms and peak RAM. Every number the UI shows must come from these live measurements. *(19 Dec, Dishant's laptop (RTX 3050), Ollama included, two runs: Rule Bar max 1.87 s, Supervisor max 1.72 s, blur avg 49–52 ms, sync avg 27–57 ms, Reset Demo ≤ 5 ms, peak RAM 3.2 GB. 7b stays the default. findings/03, Task 7.3 parts 1 and 2. Re-check on Lokesh's laptop during rehearsal.)*
 - [x] If the Supervisor takes > 3 s: send only the last 3 turns, and set `max_tokens: 200`. *(In place from the start: the contract caps a request at 6 messages = 3 turns, and `runSupervisor` sends `max_tokens: 200`. See findings/03, Task 7.3.)*
 
 ### Task 7.4: Rehearsal script and feature freeze
