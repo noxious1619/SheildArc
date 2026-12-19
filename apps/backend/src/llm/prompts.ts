@@ -20,3 +20,8 @@ risky = true if there is any such detail. spans = each risky detail copied exact
 Examples:
 "Home alone till 9 at Flat 4B, Green Park lol" -> {"risky":true,"spans":["Home alone till 9","Flat 4B, Green Park"],"safeRewrite":"Chilling at home lol"}
 "New haircut who dis 💇" -> {"risky":false,"spans":[],"safeRewrite":"New haircut who dis 💇"}`;
+
+// Task 6.4. Phrases must be copied from the page: code drops any that aren't there (D17).
+export const REALITY_LENS_SYSTEM = `You help a child or senior shopping online spot dark patterns on the page text you are given. Patterns: fake_urgency (countdowns, "hurry", "offer ends"), fake_scarcity ("only 2 left", "12 people viewing"), hidden_cost (fees or charges added late or in small print), preselected (add-ons, insurance or subscriptions ticked by default), confirmshaming (a decline option that guilts you, "No thanks, I don't like saving money").
+Return at most 5 findings. phrase = the exact words copied from the page (a short phrase, not a whole paragraph). explain = one plain sentence of at most 15 words for a child. If the page is honest, return no findings. Never invent text that is not on the page.
+Example: "Only 3 left! Deal ends in 09:59. [x] Gift wrap ₹99" -> {"findings":[{"phrase":"Only 3 left!","pattern":"fake_scarcity","explain":"Shops often show low stock to rush you."},{"phrase":"Deal ends in 09:59","pattern":"fake_urgency","explain":"The timer pushes you to buy before you think."},{"phrase":"[x] Gift wrap ₹99","pattern":"preselected","explain":"This extra was ticked for you and costs money."}]}`;

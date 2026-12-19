@@ -9,6 +9,7 @@
     "eval:rulebar": "tsx test/ruleBar.eval.ts",
     "eval:supervisor": "tsx test/supervisor.eval.ts",
     "eval:caption": "tsx test/caption.eval.ts",
+    "eval:reality": "tsx test/realityLens.eval.ts",
     "lint": "tsc --noEmit -p ."
   },
   "devDependencies": {

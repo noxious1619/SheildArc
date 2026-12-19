@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify';
-import { captionRequestSchema, superviseRequestSchema } from '@shieldarc/shared';
+import { captionRequestSchema, realityLensRequestSchema, superviseRequestSchema } from '@shieldarc/shared';
 import { ruleBarBodySchema, runRuleBar } from '../ai/ruleBar';
 import { runSupervisor } from '../ai/supervisor';
 import { runCaption } from '../ai/caption';
+import { runRealityLens } from '../ai/realityLens';
 import type { Ctx } from './context';
 
 export function aiRoutes(app: FastifyInstance, { db, auth }: Ctx): void {
@@ -24,6 +25,13 @@ export function aiRoutes(app: FastifyInstance, { db, auth }: Ctx): void {
   // (never the photo). It returns a verdict and a rewrite, and writes nothing.
   app.post('/api/ai/caption', async (req, reply) => {
     const r = await runCaption(captionRequestSchema.parse(req.body));
+    return reply.code(r.status).send(r.body);
+  });
+
+  // Task 6.4. No PIN token: the extension's Reality Lens script sends the page's visible text when the child asks
+  // for a check. It returns findings anchored on real page words, and writes nothing.
+  app.post('/api/ai/reality-lens', async (req, reply) => {
+    const r = await runRealityLens(realityLensRequestSchema.parse(req.body));
     return reply.code(r.status).send(r.body);
   });
 }
