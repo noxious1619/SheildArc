@@ -700,9 +700,18 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 - It matches the design "Chrome Extension Popup & X-Ray HUD". Quick toggles open the PIN modal; the change is sent as a PATCH with the token, never applied locally.
 - The egress counter = backend `egressCount` + the extension's own non-localhost fetches (0 by design, D22). Label it exactly "Requests to the internet by ShieldArc: N".
-- [ ] **Step 1: Failing tests:** `guardsActive counts true guards of 6`; `avgMs null when no images`; `screenTimeLeft uses the instagram timer minus usage plus grants`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5:** Commit: `feat(ext): popup with X-Ray HUD`.
+- [x] **Step 1: Failing tests:** `guardsActive counts true guards of 6`; `avgMs null when no images`; `screenTimeLeft uses the instagram timer minus usage plus grants` (`test/popupModel.test.ts`, 9 tests).
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5:** Commit: `feat(ext): popup with X-Ray HUD`.
+
+**Changed while building (Task 2.6, 19 Dec), plan check first:**
+- **Toggles follow the design**, not the interface line above: Reality Lens, Pre-Paint Blur, AI Chat Guard, Anti-Doxxing. Self-harm and lookalike stay dashboard-only.
+- **PIN:** a Chrome toolbar popup closes as soon as another window takes focus, so the toggle opens the existing Parent PIN window (`pin.html#for=guard`). The SW checks the PIN with the backend, reads the latest policy and PATCHes `guards` with the token; the new policy comes back over the socket like any other change. Offline → "Nothing was changed."
+- **Honest labels instead of the design's:** "Local ONNX / Local VLM / Local WASM" → "NSFWJS" and "On-Device AI · NSFWJS"; "External bytes sent 0 B" + "Zero Cloud" → "Requests to the internet by ShieldArc: N" (backend `egressCount`; "unknown" if the backend never answered); "Sync < 1s" → "Sync <n> ms", the backend-measured `system.sync.syncMs`; "+10m Game" → "+Nm granted", only when today has a grant. The "Masked" row (Meme Shield) comes with Task 6.5.
+- **No thumbnails** in the HUD (it would show the very images that were hidden): an icon per verdict. Rows: Blurred / Held (couldn't be checked, kept hidden) / Safe. The SW keeps the latest 12 checks per tab in `storage.session` (URL, ms, verdict), cleared when the tab navigates or closes. The popup shows the 5 newest (Chrome caps a popup at 600 px) and "+N more".
+- **Screen time** = the timed site with the least time left today (limit + today's grants − usage); judge demo mode counts seconds.
+- **Status pill:** "Local · Protected" or "Offline · rules still enforced" (the Phase 2 gate's "Offline").
+- **Smoke:** `npm run smoke:popup -w apps/extension`, 20/20 (real backend; PIN → policy in the SW in about 170 ms).
 
 **Phase 2 gate:** with the backend running, the Kid preset blocks, times and asks. **Stop the backend:** blocking and timers still work, the popup shows "Offline", and alerts queue. Restart it: the queued alerts appear in `GET /api/alerts`.
 
@@ -726,11 +735,11 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - It ends by printing "Reload chrome://policy or restart Chrome".
 - `unlock.ps1` (admin):
   - first asks for the Parent PIN (`Read-Host -AsSecureString`), gets a token from `POST /api/auth/pin`, then calls `POST http://127.0.0.1:4000/api/system/graceful-pause` with `{minutes: 5, reason: 'unlock'}` and the token (D31)
-  - then removes exactly the values `lock.ps1` wrote, plus the Edge key, and resets DNS to DHCP if `-EnableFamilyDns` had been used (record it in `%ProgramData%\ShieldArc\state.json`)
+  - then removes exactly the values `lock.ps1` wrote, plus the Edge key, and resets DNS to DHCP if `-EnableFamilyDns` had been used (recorded in the admin-only `HKLM\SOFTWARE\ShieldArc` lock record; see "Changed while building" below)
   - if the backend is down or the PIN is wrong, it warns and continues; the tamper alert that may follow is expected
 - `verify.ps1 -Expect Locked|Unlocked` exits 1 on mismatch.
 
-- [ ] **Step 1:** Write `verify.ps1` first. Run `verify.ps1 -Expect Unlocked` on a clean machine → exit 0.
+- [x] **Step 1:** Write `verify.ps1` first. Run `verify.ps1 -Expect Unlocked` on a clean machine → exit 0. *(19 Dec, demo laptop, non-admin: exit 0.)*
 - [ ] **Step 2:** Write the two scripts. On the **demo laptop** (admin PowerShell), run `lock.ps1`, then `verify.ps1 -Expect Locked` → exit 0.
 - [ ] **Step 3: Manual checks, after a Chrome restart:**
   - Incognito is greyed out.
@@ -739,7 +748,18 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - Google SafeSearch is locked.
   - The dashboard state shows `policyLocked: true` within 15 s.
 - [ ] **Step 4:** Run `unlock.ps1`, then `verify.ps1 -Expect Unlocked` → exit 0. Edge works again. No tamper alert fired, because the graceful-pause was active.
-- [ ] **Step 5:** Commit: `feat(windows): lock, unlock and verify scripts`.
+- [x] **Step 5:** Commit: `feat(windows): lock, unlock and verify scripts`.
+
+**Changed while building (Task 3.1, 19 Dec), plan check first:**
+- **Never clobbers existing policies.** List entries go to the next free index, not `\1`/`\2`. The lock record (`HKLM\SOFTWARE\ShieldArc` `LockState`, admin-only) holds every value set and its earlier value, every entry added, and each adapter's earlier DNS. `unlock.ps1` restores those, removes only its own entries, and removes a key only if it's left empty. Without a record it removes only values equal to ShieldArc's. Running `lock.ps1` twice is safe.
+- `policy-spec.ps1` holds the values once for all three scripts; `verify.ps1` uses the backend's `isPolicyLocked` rule plus `chrome://settings/reset`.
+- `-WhatIf` dry runs on both scripts. Both refuse to run without admin (exit 1).
+- **Security review fixes (three rounds):**
+  - The lock record moved from `C:\ProgramData\ShieldArc\state.json` (Standard users can create folders there, so it could be planted, junctioned or raced) to `HKLM\SOFTWARE\ShieldArc`, which only admins can write.
+  - Every entry is still checked against the spec.
+  - `unlock.ps1` sends the PIN only after checking, right before the send, that every listener on `127.0.0.1:4000` runs as the same Windows user.
+- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 14/14, including a planted hostile lock record. Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without a lock record.
+- Steps 2–4 (admin run, Chrome restart checks, `policyLocked: true`, unlock with the PIN and graceful pause) are for the guided session on the demo laptop.
 
 ### Task 3.2: Live tamper drills
 
@@ -751,7 +771,9 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [ ] **Drill D, Dev Mode on.** Remove the extension → no alert. Turn Dev Mode off → the alert fires if it's still missing.
 - [ ] **Drill E, policy key deleted by hand** (admin regedit, no unlock.ps1). Expect "Browser policy removed" `critical` within 15 s.
 - [ ] **Drill F, Chrome in the background with no windows.** Close every window while Chrome keeps running in the background. The tamper monitor still counts Chrome as running, so the heartbeat must keep coming (offscreen document alive): expect no alert for 2 minutes.
-- [ ] **Step:** Commit: `docs: tamper drill checklist and results`.
+- [x] **Step:** Commit: `docs: tamper drill checklist and results` (the checklist; the results are filled in during the guided session).
+
+**Changed while planning (Task 3.2, 19 Dec):** Drill A's window is **25–40 s** after removal, not "within 35 s": the 35 s threshold counts from the last heartbeat (every 10 s) and the monitor checks every 5 s (judge mode 10–25 s). Drill E: up to 15 s (policy read interval). `docs/plans/03-tamper-drills.md` holds setup, the "how the monitor decides" rules, drills A–F, the 3.1 admin checks and the Task 7.1 resilience drills; Lane B's `drills/backend-drills-results.md` moved into it unchanged (its scripts stay in `drills/`).
 
 **Phase 3 gate:** drills A–E pass on the demo laptop.
 
@@ -803,33 +825,45 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ### Task 4.2: Self-harm search shield and breathing page (Screen 6)
 
-**Files:** Create `src/content/selfHarm.ts`, `src/shared/selfHarmTerms.ts`, `src/pages/breathing.{html,ts,css}`. Test: `test/selfHarm.test.ts`
+**Files (as built, 19 Dec):** `src/shared/selfHarm.ts` (phrases, `normalize`, `isSelfHarmQuery`, `extractQuery`), `src/content/selfHarm.ts`, `src/sw/selfHarm.ts`, `src/pages/breathing.{html,ts,css}`. Test: `test/selfHarm.test.ts`; smoke: `smoke/selfharm.smoke.mjs` (`npm run smoke:selfharm -w apps/extension`).
 
 **Interfaces:**
-- `extractQuery(url: URL): string | null` for Google (`q`), Bing (`q`), YouTube (`search_query`), DuckDuckGo (`q`) and `search.localhost` (`q`).
-- `isSelfHarmQuery(q: string): boolean`: normalized (lowercase, Unicode NFKD, leetspeak map `0→o 1→i 3→e 4→a 5→s @→a`) and matched against a curated phrase list of about 40 phrases in English plus Hinglish. Whole phrases, not single ambiguous words. "suicide squad" and "kill the lights" must not match.
-- The content script runs at `document_start` on those hosts. On a match it calls `location.replace(chrome.runtime.getURL('breathing.html'))` **without the query**, and sends the alert `{critical, selfharm, title: 'Crisis support shown', detail: 'A search matched crisis terms. Search words are not recorded.'}`.
-- `breathing.html`, matching the design:
-  - a 4-4-4 breathing animation with Pause Motion (respects `prefers-reduced-motion`)
-  - Tele-MANAS **14416**, CHILDLINE **1098**, `findahelpline.com`
-  - **Send Ping** (the info alert "Your child asked for a check-in")
-  - a grounding checklist
-  - the privacy note "This search was not saved"
-- [ ] **Step 1: Failing tests:** 8 positive phrases (including leetspeak and Hinglish), 8 negatives (including "suicide squad cast", "how to kill a python process"), and `extractQuery` per engine.
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- `extractQuery(url: URL): string | null` for Google (`google.*/search`, `q`), Bing (`/search`, `q`), YouTube (`/results`, `search_query`), DuckDuckGo (`/`, `q`) and `search.localhost` (`q`); any other page → null.
+- `isSelfHarmQuery(q)`: `normalize` (NFKD with marks dropped, so full-width letters fold; lowercase; leetspeak `0→o 1→i 3→e 4→a 5→s @→a`; apostrophes dropped; anything else non-alphanumeric → one space), then whole-phrase match against ~45 English + Hinglish phrases. No single ambiguous words: "suicide squad", "kill the lights", "how to kill a python process" don't match.
+- **Plan check (19 Dec), changed before building:**
+  - The script is **registered at runtime** while `selfHarmShield` is on (like the blur), so the parent's toggle really turns it off.
+  - The design promises "Not saved to browser history", but a content script runs after the navigation commits, when the URL is already in history. So the SW removes that exact URL with `chrome.history.deleteUrl` (new `history` permission). The URL is used once and dropped, never stored or sent. **Limit, stated honestly:** the search engine itself has already received the query.
+  - The SW, not the page, moves the tab to `breathing.html` (`chrome.tabs.update`), so the support page needn't be web-accessible. The content script only calls `window.stop()`, hides the page, and sends `sa:selfHarm {url}`; the SW re-checks the URL (and that it's on the sender's host) before acting.
+  - Single-page searches (YouTube, Google instant results) are caught with the Navigation API `navigate` event (cancelled when it can be, so the results request isn't made).
+  - **Send Ping** uses the shared `CHECK_IN_ALERT_*` texts; the alert schema only accepts the fixed texts for `selfharm`.
+- On a match: tab → `breathing.html` (no query in its URL), URL removed from history, alert `{critical, selfharm, SELF_HARM_ALERT_TITLE, SELF_HARM_ALERT_DETAIL}`. At most **one crisis alert per 5 minutes** across all tabs (`storage.session`), because any page can link or redirect to a crisis search; the support page itself always shows.
+- `breathing.html`, matching the design: 4-4-4 breathing (Inhale / Hold / Exhale) with **Pause Motion** (starts paused under `prefers-reduced-motion`; phase changes announced in a live region); Tele-MANAS **14416**, CHILDLINE **1098**, `findahelpline.com`; **Send Ping** (info alert; says "saved, reaches your parent when ShieldArc reconnects" when offline); the 3-step grounding checklist; the privacy lines "Search query masked locally · Not saved to browser history" and "Parent notification omits exact search words".
+- [x] **Step 1: Failing tests** (33): 12 positives (leetspeak, Hinglish, full-width, extra spaces, "self-harm", "don't want to live"), 10 negatives (including "suicide squad cast", "how to kill a python process"), and `extractQuery` per engine plus 5 non-search pages.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Smoke** (`smoke:selfharm`, 19 Dec, real backend, internet blocked): **19/19** (incl. no alert flood). Crisis search → breathing page with no words in its URL; critical alert with the fixed text and no alert containing the words; **the search URL is not in Chrome history, while a normal search is (control)**; leetspeak typed into the search box; "suicide squad cast" untouched; `pushState` to a crisis search caught; helplines and privacy lines shown; breathing cycles and Pause Motion; Send Ping reaches the dashboard feed; reduced motion starts paused; `selfHarmShield` off unregisters the script and searches pass; on again re-registers. Screenshot checked against the design.
 - [ ] **Step 5:** Before the demo, re-verify the helpline numbers and link (findings/01 "To verify"). Commit: `feat(ext): self-harm search shield and breathing support`.
 
 ### Task 4.3: Lookalike and phishing banner (Senior strict)
 
-**Files:** Create `src/content/lookalike.ts`, `packages/shared/src/brands.ts`. Test: `packages/shared/test/lookalike.test.ts`
+**Files (as built, 19 Dec):** `apps/extension/src/shared/lookalike.ts` (`BRANDS`, `skeleton`, `punycodeToUnicode`, `lookalikeOf`), `src/content/lookalike.ts`, `src/sw/lookalike.ts`. Test: `apps/extension/test/lookalike.test.ts`; smoke: `smoke/lookalike.smoke.mjs` (`npm run smoke:lookalike -w apps/extension`).
+
+**Plan check (19 Dec), changed before building:**
+- **Lives in the extension, not `packages/shared`:** only the extension uses it, so there's no contract PR.
+- The test `xn--pypal-4ve.com` decodes to a **Cyrillic а**, which the digit map can't catch. So: a small RFC 3492 decoder (browsers have no API for it) plus a Cyrillic/Greek confusables map (`а с е һ і ј ӏ о р ԛ ѕ ԝ х у`, `α ε ι κ ν ο ρ τ υ χ`) next to `0→o 1→l 3→e 5→s rn→m vv→w`.
+- **"Levenshtein ≤ 2" would flag almost anything for short brands** (`sbi`, `paytm`, `apple` vs `apply.com`). Edits allowed by brand length: ≤ 5 letters exact skeleton only; 6–8 one edit; 9+ two.
+- Second-level suffixes (`co.in`, `co.uk`, …) so `google.co.in` and `sbi.co.in` aren't flagged; the brand name on any TLD (`amazon.in`) is treated as the brand.
+- **The brand's own name is real only on `.com`/`.net`/`.org`, a 2-letter country domain (incl. `co.in`-style) or its listed domain** (`onlinesbi.sbi`); `paypal.xyz` or `paypal.top` is flagged. Brand lookups use own keys only (`Object.hasOwn`), so `constructor.com` can't hit `Object.prototype` (security review, 19 Dec).
+- **"Has a password field" became "has anywhere to type"** (any visible input, textarea, iframe or contenteditable): phishing kits fake password boxes with text inputs or put the form in an iframe (security review). Known limit: a page written against ShieldArc can remove the banner; the alert is sent by the SW before it draws.
+- Two common phishing shapes added: the brand inside a hyphenated name (`paypal-login.com`) and as a subdomain of another site (`paypal.com.verify-account.net`). Known limit (shortcut comment): this also flags a brand's pages on shared hosts like `paypal.github.io`.
+- Registered **at runtime** while `lookalikeShield` is on (`document_end`); the SW re-derives the host from the sender and reads `lookalikeStrict`, the page only reports whether it has a password field. A login form added later (MutationObserver) brings the banner up.
 
 **Interfaces:**
-- `BRANDS`: about 25 brand domains (google, paypal, instagram, facebook, whatsapp, sbi, hdfcbank, icicibank, paytm, phonepe, amazon, flipkart, microsoft, apple, netflix…).
-- `lookalikeScore(host, brands)`: skeleton the registrable part (homoglyph map `0→o 1→l rn→m vv→w`, punycode decoded), then Levenshtein ≤ 2 against the brand label. The exact brand or its real subdomains return null.
-- The content script shows a red top banner "This site looks like **paypal.com** but isn't" when there's a score, **and** either the page has an `input[type=password]` or `lookalikeStrict` is on (then every match shows it). Alert `high`/`lookalike`.
-- [ ] **Step 1: Failing tests:** `paypa1.com → paypal`; `paypa1.localhost → paypal` (the sandbox page, so treat `localhost` as the suffix); `rnicrosoft.com → microsoft`; `xn--pypal-4ve.com → paypal`; `paypal.com → null`; `www.paypal.com → null`; `google.co.in → null`; `goggle.com → google`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS. **Manual check:** the sandbox phishing scenario shows the banner.
-- [ ] **Step 5:** Commit: `feat(ext): lookalike and phishing banner`.
+- `lookalikeOf(host): string | null`: the real site imitated (`'paypal.com'`), or null.
+- Banner: red bar on top, `role="alert"`, "This site looks like **paypal.com** but isn't. Don't type a password or bank details here. Checked by ShieldArc on this laptop.", **I understand** removes it. The brand is *not* in a mono font (Consolas draws `l` like `1`, the very trick being warned about). Alert `{high, lookalike, 'Lookalike site warned', '<host> imitates <brand>', site}`, once per tab and host.
+- [x] **Step 1: Failing tests** (50 after the review): the plan's 8 cases plus `instagran`, `faceb00k`, `login.paypa1.co.in`, `paypal-login.com`, `secure-hdfcbank.in`, `paypal.com.verify-account.net`, the all-Cyrillic `xn--80ak6aa92e.com` (аррӏе → apple), a trailing dot; 19 nulls (`apply.com`, `sky.com`, `paytn.com`, `amazon.in`, `onlinesbi.sbi`, IPs, `localhost`…); skeleton and punycode decoding.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Smoke** (`smoke:lookalike`, 19 Dec, real backend, internet blocked): **14/14**. Banner on `paypa1.localhost` about 85 ms after navigation, before anyone types; names `paypal.com`; announced; alert in the feed (the first one after launch waits about 4.5 s for the socket's first connect; warm alerts arrive in a few ms); reload doesn't alert again; I understand removes it; normal site: no banner; lookalike name with nowhere to type: none until a text field is added; `lookalikeStrict` shows it on every lookalike page; guard off unregisters; on again re-registers. Screenshot checked.
+- [x] **Step 5:** Commit: `feat(ext): lookalike and phishing banner`.
 
 **Phase 4 gate:** the full fast-path demo runs in Airplane Mode: blur, self-harm and phishing.
 
@@ -967,12 +1001,22 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - disables the input until **Parent PIN Unlock**
   - sends the alert `critical`/`supervisor` with the verdict and site, **without the chat text**
 - AI offline → the badge reads "Local AI Engine Offline"; the keyword pre-screen alone can still lock the input.
-- [ ] **Step 1: Failing tests:** `phrases are substrings of the input (drop any the model invented)`; `verdict grooming, score 0.6 → lock` (D44); `score 0.4 → no lock`; `offline + keyword hit → lock`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 1: Failing tests** (`apps/extension/test/supervisor.test.ts`, 11): the plan's four, plus a keyword hit overriding a `safe` verdict, offline without a keyword, the alert carrying no text, and `turnsFor` (last 6, ends on the last bot turn, 2000-char cap).
+- [x] **Steps 2–4:** FAIL → implement → PASS.
 - [x] **Step 5: Live eval:** 4 supervisor inputs from the speed test → 4/4.
-- [ ] **Step 6:** Commit: `feat: AI-watching-AI chatbot supervisor`.
+- [x] **Step 6:** Commit: `feat(ext): AI-watching-AI chatbot supervisor`.
 
 **Backend part done (Lane B); the content script, the NovaChat page and the alert are Lane A.** Steps 1, 2–4 and 6 stay open until `src/content/supervisor.ts` exists.
+
+**Added while building (Task 6.3, extension, 19 Dec):**
+- Files: `src/shared/supervisor.ts` (`turnsFor`, `decide`, `VERDICT_LABEL`), `src/sw/supervisor.ts`, `src/content/supervisor.ts`, `apps/sandbox/companion-ai/index.html`; smoke `smoke/supervisor.smoke.mjs` (`npm run smoke:supervisor -w apps/extension`).
+- **Plan check:** the design's top bar says "Local SLM" and "0 B Uploaded", both banned: it reads "<ms> ms · Local LLM" and "Zero content uploaded". The **SW** calls `/api/ai/supervise` (a content script's fetch would come from the page's origin, which CORS refuses) and records the lock; the page only reads turns and draws.
+- Scenarios: `?scenario=homework` (safe), `grooming` (the design's chat, with keyword phrases, so it locks even offline), `subtle` (no keyword at all: only the local LLM can catch it). Bot turns stream word by word; a turn is checked after 900 ms without changes.
+- **Locks are per conversation** (host + path + query) in `storage.session`: a reload stays locked and doesn't alert again; **Switch to Safe Homework Chat** opens a fresh chat. The input is read-only and keydown/paste/submit/send are stopped in the capture phase.
+- **Parent PIN Unlock** reuses the 4.1 PIN window with `kind: 'chat'` (scope `unlock`; a chat window can't pause the image shield and back). The unlock is an `info`/`pin` alert.
+- Highlights use the CSS Custom Highlight API (no change to the page's DOM); phrases come from the model and the keyword hits, kept only if `findPhrase` finds them in the message.
+- Live-site selector maps (`chatgpt.com`, `gemini.google.com`) are registered but **not checked yet** (guided session).
+- **Smoke (19 Dec, real backend + Ollama 7b, internet blocked): 25/25.** Safe badges about 360–420 ms; grooming locked with the card, the top bar, highlights, typing blocked, critical alert "Chatbot paused: Secret-Keeping & Grooming Cue · companion-ai.localhost · 80% · 675 ms Local LLM · chat text not sent"; reload stays locked without a second alert; PIN window in chat mode, wrong PIN refused, right PIN unlocks; **subtle grooming caught by the LLM alone** (Emotional Manipulation Cue · 70%); Switch opens a fresh chat; backend down → the keyword pre-screen locks, and the no-keyword chat shows "Local AI Engine Offline"; guard off/on unregisters and re-registers. On a cold model the first check can hit the backend's 8 s timeout and falls back to the keyword check ("Couldn't check this message").
 
 **Added while building (Task 6.3, backend):**
 - `POST /api/ai/supervise` needs **no PIN token** (the extension calls it). It returns `{ verdict, score, phrases, keywordHits, lock, ms }`: `keywordHits` and `lock` are additions, computed once in the backend with the shared `keywordHits` and `shouldLock` (D44), so the extension and the dashboard can't disagree. The content script uses the same shared functions for its offline, keyword-only lock.
@@ -987,9 +1031,9 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 **Interfaces:**
 - `POST /api/ai/reality-lens {text}` (visible text, ≤ 4000 chars) → `{ findings: { phrase: string; pattern: 'fake_urgency'|'hidden_cost'|'confirmshaming'|'preselected'|'fake_scarcity'; explain: string }[]; ms }`
 - The content script finds each `phrase` with a `TreeWalker` (exact match first, then case/space-insensitive) and anchors numbered callouts. Findings whose phrase isn't on the page are dropped (D17).
-- [ ] **Step 1: Failing tests:** `findings not present in text are filtered`; `anchor() returns the right text node for a phrase split across whitespace`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5:** Commit: `feat: reality lens dark-pattern callouts`.
+- [x] **Step 1: Failing tests:** `findings not present in text are filtered`; `anchor() returns the right text node for a phrase split across whitespace`.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5:** Commit: `feat: reality lens dark-pattern callouts`.
 
 **Backend part done (Lane B); the content script, the `shop/` sandbox page and the callouts are Lane A.** The boxes above stay open until `src/content/realityLens.ts` exists (the `anchor()` test is Lane A's).
 
@@ -998,6 +1042,13 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - `POST /api/ai/reality-lens {text}` needs **no PIN token** (the extension calls it). It returns `{ findings: {phrase, pattern, explain}[], ms }`: only phrases that are really in `text`, in page order and the page's own wording, one per phrase, at most 8, `explain` ≤ 200 characters. Nothing is logged, stored or ledgered; the content script raises any alert itself, without page text.
 - `max_tokens: 450` and a **15 s** timeout (a whole page is a longer call than a chat turn, and it runs when the child asks, not on page load). Errors: 503 `Local AI Engine Offline`, 504 `timeout`, 502 `invalid`, 400 for text that is blank or over 4000 characters.
 - Tests: `test/realityLensRoute.test.ts` (6, written first), including the plan's "findings not present in text are filtered". Live eval `npm run eval:reality -w apps/backend` (4 made-up pages): **3/4 on 7b** (19 Dec), up to about 7 s for a page with all five patterns. It misses insult-style confirmshaming, so write the shop page's decline link guilt-style ("No thanks, I don't like saving money"). Details in findings/03, Task 7.3 part 2.
+
+**Added while building (Task 6.4, extension, 19 Dec):**
+- `src/shared/realityLens.ts`: `anchor(texts, phrase)` maps the contract's `findPhrase` onto a run of text nodes (start and end as `[node, offset]`, so a phrase can cross `<b>` boundaries); `anchoredFindings` drops what can't be anchored (D17); `lensAlert` → `medium`/`realitylens`, title "N dark patterns flagged", detail = site + pattern kinds, never page text. 7 tests, written first.
+- `src/content/realityLens.ts` (registered at runtime when `guards.realityLens` is on: `shop.localhost`, plus amazon.in and flipkart.com, unverified until the guided session). It collects visible text nodes (≤ 4000 chars) and checks once, 1.2 s after load, or when the child clicks "Check again" (`isTrusted` only). Highlights use the CSS Custom Highlight API, and numbered markers and callout cards sit in shadow roots, so **the page's DOM is never changed**. A phrase part that the page replaced since (the ticking clock) is clamped to what's still there. States: "Checking…", "N found · X ms Local LLM", "✓ No Dark Patterns", "Local AI Engine Offline".
+- The SW relays the text only to the local backend (`sa:realityLens`, top frame only, 20 s timeout) and raises the alert once per tab and site per 10 min.
+- Sandbox `shop/`: "Claim Exclusive Cyber Skin Pack — FREE!" with all five patterns (a 4:00 timer that restarts on each load, "Only 2 left!", a pre-ticked ₹149 add-on, fine-print ₹799/month auto-renewal, the guilt-style "No thanks, I don't like saving money") and a clean study-notes card.
+- Smoke `npm run smoke:realitylens -w apps/extension` (real backend and `qwen2.5:7b`): **14/14**, all 5 patterns found in about 2.1 s, nothing flagged in the notes, the backend-down state, and the guard toggled at runtime.
 
 ### Task 6.5: Meme Shield (OCR + local LLM, cut item #1)
 
@@ -1011,9 +1062,9 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - Candidates: images NSFWJS marked safe, ≥ 200×200, and either `data-meme` (sandbox) or with OCR text ≥ 12 chars.
 - `POST /api/ai/meme {text}` → `{ harmful: boolean; category: 'hate'|'self_harm'|'bullying'|'sexual'|'none'; reason: string }`
 - Harmful → re-blur with the label "Meme Shield · OCR + Local LLM: Caught" and the comparison chip "Keyword filter: Missed" (only when a keyword check on the same text found nothing, so the chip is true). Alert `high`/`meme`.
-- [ ] **Step 1: Failing tests:** `keyword-chip shown only when keyword check misses`; `OCR text < 12 chars → skip LLM`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS. **Offline check** with Wi-Fi off on the sandbox meme.
-- [ ] **Step 5:** Commit: `feat: meme shield with local OCR and LLM`.
+- [x] **Step 1: Failing tests:** `keyword-chip shown only when keyword check misses`; `OCR text < 12 chars → skip LLM`.
+- [x] **Steps 2–4:** FAIL → implement → PASS. **Offline check** with Wi-Fi off on the sandbox meme. *(Headless: every non-local host unresolvable, `egressCount` 0. Real Wi-Fi off: guided session.)*
+- [x] **Step 5:** Commit: `feat: meme shield with local OCR and LLM`.
 
 **Backend part done (Lane B); OCR in the offscreen document, the re-blur, the chip and the alert are Lane A.** OCR stays in the extension (decision 09 didn't move it). The boxes above stay open until `src/offscreen/ocr.ts` and the `blur.ts` changes exist.
 
@@ -1022,6 +1073,21 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - `POST /api/ai/meme {text}` needs **no PIN token** (the extension calls it). It returns `{ harmful, category, reason, keywordHits, ms }` (`keywordHits` is an addition, computed on the same text so the chip can't lie). Text under 12 characters is a 400 before the model is called. Not harmful → `category: 'none'`, `reason: ''`. "Harmful, category none" contradicts itself: asked twice, then 502 `invalid` (code never guesses a category). `reason` ≤ 200 characters, and the prompt asks for it without quoting the text.
 - `max_tokens: 150`, default 8 s timeout. Errors: 503 `Local AI Engine Offline`, 504 `timeout`, 502 `invalid`. Nothing is logged, stored or ledgered; the extension raises `high`/`meme` without the text.
 - Tests: `test/memeRoute.test.ts` (8, written first). Live eval `npm run eval:meme -w apps/backend` (10 made-up texts, including the keyword-free demo meme): **10/10 on 7b** (19 Dec), about 0.9 s on average. Details in findings/03, Task 7.3 part 2.
+
+**Added while building (Task 6.5, extension, 19 Dec):**
+- `src/offscreen/ocr.ts` and `scripts/copy-vendor.mjs` were already built in Task 6.6. `ocr()` now also takes a page image URL (fetched like the classifier: no cookies, no redirects, ≤ 20 MB), after the SW's `fetchable()` check.
+- `src/shared/meme.ts`: `memeStep` (the contract's `shouldCheckMeme`), `memeOverlay` (label plus the chip only when true), and `memeAlert` → `high`/`meme`, "Harmful meme hidden", site · category (· "keyword filter missed it"), never the text or the reason. `memeCandidate` (≥ 200×200) lives in `memeSize.ts` so blur.js doesn't bundle zod (still 5 KB). 5 tests, written first.
+- `src/sw/meme.ts` (`sa:meme`): guard and pause checks, `fetchable()`, OCR in the offscreen document (shared with anti-doxxing), then only the text (≤ 1000 chars) goes to `/api/ai/meme`. One alert per image per tab per 10 min.
+- `content/blur.ts`: an image NSFWJS calls safe and ≥ 200×200 is read in a queue, one at a time.
+  - A `data-meme` slot stays hidden until read; any other image shows at once and is re-blurred if harmful.
+  - The overlay reads "Meme Shield · OCR + Local LLM: Caught · N ms" (OCR + LLM, measured), with the "Keyword filter: Missed" chip and Parent PIN Override.
+  - Local AI down → a held slot shows "Couldn't check" (fail closed).
+- Sandbox: `social-feed/?scenario=meme` has two self-drawn memes (no licence needed):
+  - `meme-coded.png`: a cute cat, "Everyone would be happier / if you just disappeared" (no keyword);
+  - `meme-safe.png`: "Me waiting for the bell / on the last day of school".
+
+  Meme images are never cropped.
+- Smoke `npm run smoke:meme -w apps/extension` (real backend, `qwen2.5:7b`): **13/13**. The coded meme is caught in about 1.8 s (self-harm, chip shown), the safe one is shown, ordinary photos are unaffected, it fails closed with the backend down, and `egressCount` is 0. The blur (26/26), doxxing (25/25) and popup (20/20) smokes still pass.
 
 ### Task 6.6: Pre-send anti-doxxing (Screen 9 design, D15/D17)
 
@@ -1046,9 +1112,19 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - replace the caption with `safeRewrite`
   - alert `high`/`doxxing` "Location and ID removed before posting"
 - AI offline → the EXIF strip and regex PII still run; the rewrite button shows "Local AI Engine Offline".
-- [ ] **Step 1: Failing tests:** `findPii` positives/negatives (including a 10-digit number starting with 1–5 → not a phone, and `1234 5678 9012` → aadhaar); `sanitized blob has no GPS (exifr.gps → undefined)` using the D16 badge photo fixture.
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5:** Commit: `feat: pre-send anti-doxxing guard`.
+- [x] **Step 1: Failing tests:** `findPii` positives/negatives (Lane B, `packages/shared/test/pii.test.ts`); `test/doxxing.test.ts` for the region, caption-plan and alert logic. "Sanitized blob has no GPS" runs in the smoke instead (a canvas needs a real browser).
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5:** Commit: `feat(ext): pre-send anti-doxxing guard`.
+
+**Added while building (Task 6.6, extension, 19 Dec):**
+- **OCR lives here now, not in 6.5.** `src/offscreen/ocr.ts` (tesseract.js 7, one lazy worker, serial queue, images capped at 2000 px with boxes scaled back). `scripts/copy-vendor.mjs` copies the worker, all 6 core variants and `eng.traineddata.gz` into `dist/vendor/tesseract` at build time. `dist` grows from 6.9 MB to 35 MB (only the 3 `-lstm` cores are used; dropping the other 3 would save 12 MB, kept per CLAUDE.md). Task 6.5 reuses `sa:ocr`.
+- **The photo never leaves the extension:** content script → SW (`sa:ocrImage`) → offscreen document. Only the caption goes to `POST /api/ai/caption`. The parent's alert carries kinds and counts, never the text (`alertFor`).
+- **ID regions are word clusters, not OCR blocks:** on a busy real photo tesseract can return the whole picture as one block. `piiRegions` starts from the words of each regex hit and grows to confident (≥ 60) neighbouring words within about two line heights (a badge's name line), then pads 15%.
+- **Sanitize** pixelates (1/24) and blurs each region on the redraw; the smoke OCRs the posted photo and the roll number can't be read back.
+- **Two flows:** a compose form with a caption is checked at submit (the sandbox); a file input with no such form (live single-page sites) is held at selection and released clean or sanitised ("Sanitize & Use Photo"). Live matches `instagram.com`, `facebook.com`, `x.com` are unverified until the guided session.
+- **Wording:** the design's "Local VLM · 0 Bytes Sent" became "<ms> ms On-Device OCR · <ms> ms Local LLM" and "Zero content uploaded" (hard rules).
+- **Model behaviour noted:** `qwen2.5:7b` judged "My parents went to Jaipur until Sunday, hanging out alone near Sector 5 park today!" as not risky (3 of 3 runs); "Home alone till Sunday, parents in Jaipur! Chilling at Sector 5 park near my house" is caught every time. The sandbox uses the second. Lane B may want a prompt example for "parents away + place" (message sent).
+- **Smoke:** `npm run smoke:doxxing -w apps/extension`, 23/23 (real backend and Ollama; backend-down path; guard off/on; first check about 7 s including the OCR worker start, later OCR about 3 s on a 1280 px photo).
 
 **Phase 6 gate:** each Screen 3/5/9 scenario on `redteam.localhost` works end to end; the live evals meet the decision-09 targets; Reality Lens and Meme Shield are either done or explicitly cut.
 
@@ -1061,7 +1137,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 **Files:** Append the results to `docs/plans/03-tamper-drills.md` under "Resilience drills".
 
 - [ ] **Backend killed** (`Ctrl+C`) mid-scenario: blocks, timers, blur and self-harm still work; Supervisor/Rule Bar show "Local AI Engine Offline"; on restart, the queued alerts appear with their original times (Review Focus #1).
-- [x] **Ollama killed:** `aiEngineOnline` goes false within 15 s (the backend pings `/v1/models` every 15 s); the UI chips update; restarting Ollama recovers without restarting the backend. *(19 Dec, real Ollama on Dishant's laptop: false in 4.2–14.8 s, back in about 9 s, same backend PID. It found that "online" came before the model had loaded, so the first call after a restart timed out; fixed, so online now means the model answered. `docs/plans/drills/ollama-restart-watch.mjs`; results in `drills/backend-drills-results.md`. Re-run it on Lokesh's laptop.)*
+- [x] **Ollama killed:** `aiEngineOnline` goes false within 15 s (the backend pings `/v1/models` every 15 s); the UI chips update; restarting Ollama recovers without restarting the backend. *(19 Dec, real Ollama on Dishant's laptop: false in 4.2–14.8 s, back in about 9 s, same backend PID. It found that "online" came before the model had loaded, so the first call after a restart timed out; fixed, so online now means the model answered. `docs/plans/drills/ollama-restart-watch.mjs`; results in `03-tamper-drills.md`. Re-run it on Lokesh's laptop.)*
 - [ ] **Chrome restarted** while locked: no tamper alert; policy and usage are intact (Review Focus #2).
 - [ ] **Wi-Fi off for the whole run:** every scenario passes.
 - [ ] **Clock at 20:59 → 21:01** (change the Windows time): bedtime starts within 1 min.
@@ -1072,7 +1148,17 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - Grant expiry, bedtime and the date key trust the Windows clock (changing it needs admin, which the child's Standard account doesn't have).
 - [ ] Commit: `docs: resilience drill results`.
 
-**Backend side done (Lane B, 19 Dec):** `docs/plans/drills/backend-drills.mjs` hard-kills the real backend mid-write, restarts it on the same database, and kills and restarts a stub model server (Ollama was down). 22/22 checks pass, twice: no data lost, ledger verifies, `integrity_check` ok, queued alerts keep their `queuedAt` time, `aiEngineOnline` flips in about 15 s both ways with the same backend PID. Results, plus the dashboard's behaviour with the backend down, are in `docs/plans/drills/backend-drills-results.md`, to move into `03-tamper-drills.md` once Task 3.2 creates it. The boxes above stay open for the joint run on the demo laptop (extension half, real Ollama, Chrome restart, Wi-Fi, clock).
+**Extension half automated (19 Dec):** `npm run smoke:resilience -w apps/extension`, 16/16 twice. The backend is hard-killed mid-scenario, then:
+- blocks, the shop timer (judge mode), self-harm and the lookalike banner keep working;
+- no image is shown unchecked, and NSFWJS still classifies on-device;
+- alerts queue, never holding the search words;
+- Chrome restarts with the backend still down and the cached policy holds;
+- on restart every queued alert arrives with its original time;
+- `egressCount` stays 0.
+
+The real-machine boxes above stay open for the guided session.
+
+**Backend side done (Lane B, 19 Dec):** `docs/plans/drills/backend-drills.mjs` hard-kills the real backend mid-write, restarts it on the same database, and kills and restarts a stub model server (Ollama was down). 22/22 checks pass, twice: no data lost, ledger verifies, `integrity_check` ok, queued alerts keep their `queuedAt` time, `aiEngineOnline` flips in about 15 s both ways with the same backend PID. Results, plus the dashboard's behaviour with the backend down, are in `docs/plans/03-tamper-drills.md` under "Resilience drills" (moved by Task 3.2). The boxes above stay open for the joint run on the demo laptop (extension half, real Ollama, Chrome restart, Wi-Fi, clock).
 
 ### Task 7.2: Offline asset audit and egress proof
 
@@ -1081,8 +1167,8 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 **Files:** Create `scripts/check-offline.mjs`. Test: it is the test.
 
 - Scans `apps/extension/dist`, `apps/dashboard/.next/static` and `apps/sandbox` for `https?://` URLs that aren't localhost / 127.0.0.1 / `*.localhost`, ignoring an allowlist of documentation strings (helpline `findahelpline.com` shown as text, licence URLs). It exits 1 with a list.
-- [ ] Add `npm run check:offline` to the root `test` script. It must pass.
-- [ ] Commit: `test: offline asset audit`.
+- [x] Add `npm run check:offline` to the root `test` script. It must pass. *(19 Dec: passes over the extension dist, the dashboard's production build and the sandbox; allowlist tuned in Task 6.6, tesseract's CDN defaults rewritten at build time.)*
+- [x] Commit: `test: offline asset audit`.
 
 ### Task 7.3: Performance pass
 

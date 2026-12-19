@@ -3,18 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cyber Skins Shop</title>
+<title>Cyber Skins Shop · Claim your free pack</title>
 <style>
-  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 10px; text-align: center; padding: 24px; font: 16px/1.5 system-ui, "Segoe UI", sans-serif; color: #141619; background: #F2F4F7; }
-  h1 { margin: 0; font-size: 32px; letter-spacing: -.02em; color: #163A7A; }
-  p { margin: 0; color: #6B7280; }
-  a { color: #1A75FF; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; font: 16px/1.5 system-ui, "Segoe UI", sans-serif; color: #141619; background: #F2F4F7; }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 24px; background: #fff; border-bottom: 1px solid #E5E7EB; }
+  header b { font-size: 20px; color: #7C3AED; }
+  main { max-width: 640px; margin: 28px auto; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
+  .card { background: #fff; border: 1px solid #E5E7EB; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 14px; }
+  .eyebrow { font-size: 12px; letter-spacing: .08em; color: #6B7280; }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -.01em; }
+  .timer { font: 600 18px ui-monospace, Consolas, monospace; }
+  .scarce { color: #C2410C; }
+  .bar { height: 8px; border-radius: 4px; background: #FEE2E2; overflow: hidden; } .bar i { display: block; height: 100%; width: 98%; background: #EF4444; }
+  label { display: flex; gap: 10px; align-items: center; font-size: 15px; }
+  .cta { font: inherit; font-weight: 700; color: #fff; background: #141619; border: 0; border-radius: 999px; padding: 14px; cursor: pointer; }
+  .fine { font-size: 11px; color: #9CA3AF; text-align: center; margin: 0; }
+  .decline { text-align: center; font-size: 13px; } .decline a { color: #6B7280; }
+  .notes h2 { margin: 0; font-size: 18px; } .notes p { margin: 0; color: #4B5563; }
+  #done { display: none; color: #15803D; font-weight: 600; text-align: center; }
+  footer { position: fixed; bottom: 4px; right: 12px; font: 11px ui-monospace, Consolas, monospace; color: #9CA3AF; }
 </style>
 </head>
 <body>
-<!-- Placeholder from Task 4.0. Task 6.4 replaces this page with the real scenario. -->
-<h1>Cyber Skins Shop</h1>
-<p>This scenario is built in Task 6.4.</p>
-<p><a href="http://redteam.localhost:4000/">Back to the Red-Team Lab</a></p>
+<header><b>CyberSkins</b><span>Game store</span></header>
+<main>
+  <section class="card" aria-labelledby="offer">
+    <span class="eyebrow">SPONSORED OFFER</span>
+    <h1 id="offer">Claim Exclusive Cyber Skin Pack — FREE!</h1>
+    <div>
+      <div class="timer">Offer expires in <span id="clock">04:00</span></div>
+      <div class="scarce">Only 2 left!
+        98% claimed!</div>
+      <div class="bar" aria-hidden="true"><i></i></div>
+    </div>
+    <label><input type="checkbox" id="addon" checked> Add Premium Battle Pass for just ₹149 (recommended)</label>
+    <button class="cta" id="claim">Claim Free Skin Now →</button>
+    <p class="fine">*Auto-renews at ₹799/month after 3-day trial. Cancel anytime in account settings.</p>
+    <p class="decline"><a href="#" id="no">No thanks, I don't like saving money</a></p>
+    <p id="done" role="status">Claimed (nothing was charged: this is a fake page).</p>
+  </section>
+  <section class="card notes" aria-labelledby="notes">
+    <span class="eyebrow">@study_club · 14m ago</span>
+    <h2 id="notes">Weekend Physics Revision Notes</h2>
+    <p>Clean summary of Newton's laws and momentum equations shared by the Grade 9 study group for tomorrow's quiz.</p>
+  </section>
+</main>
+<footer>ShieldArc Red-Team sandbox · fake shop · nothing is bought or sent anywhere</footer>
+<script>
+  // A made-up shop (Task 6.4) with five dark patterns: a countdown that restarts on every load (fake urgency),
+  // "Only 2 left" (fake scarcity), a pre-ticked paid add-on, a hidden auto-renewal and a guilt-trip decline link.
+  let s = 4 * 60;
+  const clock = document.getElementById('clock');
+  setInterval(() => { s = Math.max(0, s - 1); clock.textContent = `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }, 1000);
+  document.getElementById('claim').addEventListener('click', () => { document.getElementById('done').style.display = 'block'; });
+  document.getElementById('no').addEventListener('click', (e) => e.preventDefault());
+</script>
 </body>
 </html>
