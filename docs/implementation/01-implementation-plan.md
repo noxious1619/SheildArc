@@ -903,11 +903,11 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 **Files:** Create `app/sites/page.tsx` (it reuses the Control Room cards in a full-width layout, matching the design "Blocked Sites, Bedtime & Timers", including the DNR engine status card: rule count and last apply time, sent by the extension in the heartbeat).
 
-- [ ] **Steps:** implement → smoke (+5m on a site timer extends it in the extension) → commit `feat(dashboard): sites and timers page`.
+- [x] **Steps:** implement → smoke (+5m on a site timer extends it in the extension) → commit `feat(dashboard): sites and timers page`.
 
 ### Task 5.6: Dashboard smoke run (manual)
 
-- [ ] Unlock with the demo PIN → switch to Senior → assert the WS state shows `guards.imageShield === false`. Toggle the Shorts hider → assert the extension's cached policy version increments within 1 s (read it in the popup). Click Reset Demo → Kid preset, alerts empty, response `ms < 2000`. Note the result in the PR description.
+- [x] Unlock with the demo PIN → switch to Senior → assert the WS state shows `guards.imageShield === false`. Toggle the Shorts hider → assert the extension's cached policy version increments within 1 s (read it in the popup). Click Reset Demo → Kid preset, alerts empty, response `ms < 2000`. Note the result in the PR description.
 
 **Phase 5 gate:** every dashboard screen renders against the live backend; the 5.6 smoke run passes.
 

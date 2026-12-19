@@ -12,7 +12,7 @@ export const GUARD_LABELS = {
 
 const GUARD_ORDER = ['imageShield', 'selfHarmShield', 'lookalikeShield', 'chatbotSupervisor', 'realityLens', 'antiDoxxing'] as const;
 
-const siteName = (domain: string) => Object.values(KNOWN_SITES).find((s) => s.domain === domain)?.name ?? domain;
+export const siteName = (domain: string) => Object.values(KNOWN_SITES).find((s) => s.domain === domain)?.name ?? domain;
 
 export const guardsOnCount = (guards: PolicyConfig['guards']) => GUARD_ORDER.filter((g) => guards[g]).length;
 

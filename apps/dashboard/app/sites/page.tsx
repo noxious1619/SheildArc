@@ -1,5 +1,5 @@
-import { Placeholder } from "@/components/Placeholder";
+import { SitesPage } from '@/components/SitesPage';
 
 export default function Page() {
-  return <Placeholder title="Sites & Timers" task="5.5" />;
+  return <SitesPage />;
 }
