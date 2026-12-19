@@ -12,7 +12,9 @@ const ALLOW = new Set(['www.w3.org', 'w3.org', 'github.com', 'react.dev', 'react
   'www.tensorflow.org', 'opensource.org', 'findahelpline.com', 'telemanas.mohfw.gov.in', 'schema.org', 'json-schema.org',
   'developer.mozilla.org', 'fb.me', 'example.com',
   // TF.js WebGL shader sources carry citation comments (GLSL text, never fetched).
-  'www.shadertoy.com', 'arxiv.org']);
+  'www.shadertoy.com', 'arxiv.org',
+  // exifr compares XMP headers against this namespace name; tesseract.js package.json funding metadata.
+  'ns.adobe.com', 'opencollective.com']);
 const URL_RE = /https?:\/\/([a-z0-9.-]+|\[[0-9a-f:]+\])(?::\d+)?/gi;
 
 const dirs = process.argv.length > 2 ? process.argv.slice(2) : DEFAULT_DIRS;

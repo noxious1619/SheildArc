@@ -1066,9 +1066,19 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - replace the caption with `safeRewrite`
   - alert `high`/`doxxing` "Location and ID removed before posting"
 - AI offline → the EXIF strip and regex PII still run; the rewrite button shows "Local AI Engine Offline".
-- [ ] **Step 1: Failing tests:** `findPii` positives/negatives (including a 10-digit number starting with 1–5 → not a phone, and `1234 5678 9012` → aadhaar); `sanitized blob has no GPS (exifr.gps → undefined)` using the D16 badge photo fixture.
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5:** Commit: `feat: pre-send anti-doxxing guard`.
+- [x] **Step 1: Failing tests:** `findPii` positives/negatives (Lane B, `packages/shared/test/pii.test.ts`); `test/doxxing.test.ts` for the region, caption-plan and alert logic. "Sanitized blob has no GPS" runs in the smoke instead (a canvas needs a real browser).
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5:** Commit: `feat(ext): pre-send anti-doxxing guard`.
+
+**Added while building (Task 6.6, extension, 19 Dec):**
+- **OCR lives here now, not in 6.5.** `src/offscreen/ocr.ts` (tesseract.js 7, one lazy worker, serial queue, images capped at 2000 px with boxes scaled back). `scripts/copy-vendor.mjs` copies the worker, all 6 core variants and `eng.traineddata.gz` into `dist/vendor/tesseract` at build time. `dist` grows from 6.9 MB to 35 MB (only the 3 `-lstm` cores are used; dropping the other 3 would save 12 MB, kept per CLAUDE.md). Task 6.5 reuses `sa:ocr`.
+- **The photo never leaves the extension:** content script → SW (`sa:ocrImage`) → offscreen document. Only the caption goes to `POST /api/ai/caption`. The parent's alert carries kinds and counts, never the text (`alertFor`).
+- **ID regions are word clusters, not OCR blocks:** on a busy real photo tesseract can return the whole picture as one block. `piiRegions` starts from the words of each regex hit and grows to confident (≥ 60) neighbouring words within about two line heights (a badge's name line), then pads 15%.
+- **Sanitize** pixelates (1/24) and blurs each region on the redraw; the smoke OCRs the posted photo and the roll number can't be read back.
+- **Two flows:** a compose form with a caption is checked at submit (the sandbox); a file input with no such form (live single-page sites) is held at selection and released clean or sanitised ("Sanitize & Use Photo"). Live matches `instagram.com`, `facebook.com`, `x.com` are unverified until the guided session.
+- **Wording:** the design's "Local VLM · 0 Bytes Sent" became "<ms> ms On-Device OCR · <ms> ms Local LLM" and "Zero content uploaded" (hard rules).
+- **Model behaviour noted:** `qwen2.5:7b` judged "My parents went to Jaipur until Sunday, hanging out alone near Sector 5 park today!" as not risky (3 of 3 runs); "Home alone till Sunday, parents in Jaipur! Chilling at Sector 5 park near my house" is caught every time. The sandbox uses the second. Lane B may want a prompt example for "parents away + place" (message sent).
+- **Smoke:** `npm run smoke:doxxing -w apps/extension`, 23/23 (real backend and Ollama; backend-down path; guard off/on; first check about 7 s including the OCR worker start, later OCR about 3 s on a 1280 px photo).
 
 **Phase 6 gate:** each Screen 3/5/9 scenario on `redteam.localhost` works end to end; the live evals meet the decision-09 targets; Reality Lens and Meme Shield are either done or explicitly cut.
 
