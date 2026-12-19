@@ -10,6 +10,7 @@
     "eval:supervisor": "tsx test/supervisor.eval.ts",
     "eval:caption": "tsx test/caption.eval.ts",
     "eval:reality": "tsx test/realityLens.eval.ts",
+    "eval:meme": "tsx test/meme.eval.ts",
     "lint": "tsc --noEmit -p ."
   },
   "devDependencies": {

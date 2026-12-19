@@ -1012,6 +1012,14 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [ ] **Steps 2–4:** FAIL → implement → PASS. **Offline check** with Wi-Fi off on the sandbox meme.
 - [ ] **Step 5:** Commit: `feat: meme shield with local OCR and LLM`.
 
+**Backend part done (Lane B); OCR in the offscreen document, the re-blur, the chip and the alert are Lane A.** OCR stays in the extension (decision 09 didn't move it). The boxes above stay open until `src/offscreen/ocr.ts` and the `blur.ts` changes exist.
+
+**Added while building (Task 6.5, backend):**
+- Contract (PR #34): `packages/shared/src/meme.ts` has `MEME_MIN_TEXT = 12` and `shouldCheckMeme(ocrText)` (whitespace collapsed; text with no letter or digit is noise), `memeCategorySchema`, the request/verdict/response schemas, the naive keyword baseline `MEME_KEYWORDS` / `memeKeywordHits`, and `memeChip(verdict, hits)` → `'Keyword filter: Missed'` only when harmful **and** no keyword hit. Both plan tests are there.
+- `POST /api/ai/meme {text}` needs **no PIN token** (the extension calls it). It returns `{ harmful, category, reason, keywordHits, ms }` (`keywordHits` is an addition, computed on the same text so the chip can't lie). Text under 12 characters is a 400 before the model is called. Not harmful → `category: 'none'`, `reason: ''`. "Harmful, category none" contradicts itself: asked twice, then 502 `invalid` (code never guesses a category). `reason` ≤ 200 characters, and the prompt asks for it without quoting the text.
+- `max_tokens: 150`, default 8 s timeout. Errors: 503 `Local AI Engine Offline`, 504 `timeout`, 502 `invalid`. Nothing is logged, stored or ledgered; the extension raises `high`/`meme` without the text.
+- Tests: `test/memeRoute.test.ts` (8, written first). Live eval `npm run eval:meme -w apps/backend` (7 made-up texts, including the keyword-free demo meme): **not run yet, Ollama was down**; record it in findings/03 with Task 7.3.
+
 ### Task 6.6: Pre-send anti-doxxing (Screen 9 design, D15/D17)
 
 **Files:** Create `src/content/doxxing.ts`, `src/ai/caption.ts`, `packages/shared/src/pii.ts`, and the sandbox `social-feed/compose` page. Test: `packages/shared/test/pii.test.ts`, `test/doxxing.test.ts`
