@@ -22,7 +22,8 @@ export async function onMeme(url: string, sender: chrome.runtime.MessageSender, 
   if (!fetchable(url, hostOf(sender.url)) || (await pausedUntil(hostOf(sender.tab?.url))) > Date.now()) return null;
   const t0 = Date.now();
   const o = (await ocrInOffscreen(url)) as { text?: string } | undefined;
-  if (typeof o?.text !== 'string' || memeStep(o.text) === 'skip') return { harmful: false };
+  if (typeof o?.text !== 'string') return null; // OCR failed: unread, not "no text" (a held meme slot stays hidden)
+  if (memeStep(o.text) === 'skip') return { harmful: false };
   let r;
   try {
     const res = await fetch(`${BACKEND}/api/ai/meme`, {
