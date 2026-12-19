@@ -91,6 +91,19 @@ test('bad input is a 400 without a stack trace', async () => {
   expect(broken.statusCode).toBe(400);
 });
 
+test('PATCH with no known field → 400 empty patch; nothing written, nothing broadcast', async () => {
+  const headers = await bearer();
+  const v = getPolicy(db).version;
+  for (const payload of [{}, { hacked: true }, { enableArcade: true }]) {
+    const r = await app.inject({ method: 'PATCH', url: '/api/policy', headers, payload });
+    expect(r.statusCode, JSON.stringify(payload)).toBe(400);
+    expect(r.json()).toEqual({ error: 'empty patch' });
+  }
+  expect(getPolicy(db).version).toBe(v);
+  const ledger = (await app.inject('/api/ledger')).json() as Array<{ summary: string }>;
+  expect(ledger.some((e) => /no changes/.test(e.summary))).toBe(false);
+});
+
 test('preset change, decision, deciding twice → 409, unknown id → 404', async () => {
   const headers = await bearer();
   expect((await app.inject({ method: 'POST', url: '/api/policy/preset', headers, payload: { preset: 'teen' } })).json().preset).toBe('teen');

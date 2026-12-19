@@ -45,9 +45,12 @@ export function applyPatch(db: DatabaseSync, patch: PolicyPatch): PolicyConfig {
   return tx(db, () => {
     const cur = getPolicy(db);
     const { enableArcade: _ignored, ...p } = policyPatchSchema.parse(patch);
-    const written = writePolicy(db, { ...cur, ...p, ...next(cur) });
     const keys = Object.keys(p);
-    appendLedger(db, { kind: 'policy', summary: `Policy updated: ${keys.length ? keys.join(', ') : 'no changes'}`, data: { version: written.version, keys } });
+    // Nothing to change (an empty body, or only unknown/ignored fields): no version bump, no ledger entry, so the
+    // extension doesn't re-apply and the tamper ledger stays meaningful. The route answers 400 before this.
+    if (!keys.length) return cur;
+    const written = writePolicy(db, { ...cur, ...p, ...next(cur) });
+    appendLedger(db, { kind: 'policy', summary: `Policy updated: ${keys.join(', ')}`, data: { version: written.version, keys } });
     return written;
   });
 }
