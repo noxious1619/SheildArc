@@ -537,7 +537,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - CORS: allow `http://localhost:3000` and `chrome-extension://<fixed id>` only. Bind to `127.0.0.1`.
 - **Sandbox hosting:** requests whose `Host` is `<name>.localhost:4000` are served from `apps/sandbox/<name>/` (path from `SANDBOX_DIR`, default `../sandbox` relative to the backend). Unknown names → 404. Lane A only adds files there; this route never needs to change.
 
-- [ ] **Step 1: Failing tests:**
+- [x] **Step 1: Failing tests:**
   - `PATCH /api/policy without a token → 401`
   - `with a token → 200 and version+1`
   - `graceful-pause without a token → 401`
@@ -547,9 +547,17 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - `askPermission → dashboard client receives permissionRequest`
   - `queued alert with queuedAt keeps its original time`
   - `GET / with Host social-feed.localhost:4000 serves apps/sandbox/social-feed/index.html; unknown host → 404` (use a temp `SANDBOX_DIR`)
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5:** Add the `dev` script: `tsx watch src/server.ts`. On start it runs `seed` if the db is empty (PIN from `SHIELDARC_PIN`, default `1234`, documented in the README as the demo PIN), starts the tamper monitor, and logs `ShieldArc backend on http://127.0.0.1:4000`.
-- [ ] **Step 6:** Commit: `feat(backend): REST API and websocket hub`.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Step 5:** Add the `dev` script: `tsx watch src/server.ts`. On start it runs `seed` if the db is empty (PIN from `SHIELDARC_PIN`, default `1234`, documented in the README as the demo PIN), starts the tamper monitor, and logs `ShieldArc backend on http://127.0.0.1:4000`.
+- [x] **Step 6:** Commit: `feat(backend): REST API and websocket hub`.
+
+**Added while building (Task 1.6):**
+- A `Host` other than `127.0.0.1`, `localhost` or `<name>.localhost:4000` gets 404 (DNS rebinding).
+- `/ws` refuses any browser `Origin` outside the CORS list (403); no `Origin` is allowed. Heartbeats count only from a client whose `hello` said `extension`.
+- Also in `src/`: `sandbox.ts`, `usageStore.ts` (usage upsert keeps the larger value). `onAlertAdded` broadcasts store-made alerts; `addAlert` takes an `at` for queued alerts.
+- `DecisionError` → 404/409; bad input and malformed PIN → 400 (a malformed PIN does not cost an attempt); `text/plain` bodies are not accepted.
+- Graceful-pause also writes a `system`/`info` alert.
+- Windows (WinNAT) can reserve port 4000 (`EACCES`). Pin the ports on every demo laptop: see `apps/backend/README.md`.
 
 ### Task 1.7: LLM client with JSON-schema output and warm-up (moved from Phase 6)
 
