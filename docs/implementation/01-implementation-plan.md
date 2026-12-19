@@ -656,7 +656,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - `weekend-only timer on a Wednesday → no timeup rule`
   - `a grant lifts a hard block until expiresAt, without any usage`; `… even on a timed domain past its grant (Lock Now + Ask)`; `nextGrantExpiry`; `redirectFor mirrors DNR for open tabs`; `a grant during bedtime adds a higher-priority allow rule`; regex rejects `nottiktok.com`, `tiktok.com.evil.io`, `tiktok.com@evil.io`
 - [x] **Steps 2–4:** FAIL → implement → PASS.
-- [x] **Step 5: Smoke check (D32)** via `npm run smoke -w apps/extension`, 16/16 on 12 Dec: tiktok → block page with the original URL; Ask Parent → `askPermission` reaches the backend → approval + grant → back to tiktok in 0.9 s; unblock → DNR rule gone in 39 ms; backend down → discord still blocked, page shows offline, asks report not sent; backend back → reconnect in ~1.4 s. **Redo against Dishant's real backend once 1.2–1.5 land** (stop the fake: it binds :4000).
+- [x] **Step 5: Smoke check (D32)** via `npm run smoke -w apps/extension`, 16/16 on 12 Dec: tiktok → block page with the original URL; Ask Parent → `askPermission` reaches the backend → approval + grant → back to tiktok in 0.9 s; unblock → DNR rule gone in 39 ms; backend down → discord still blocked, page shows offline, asks report not sent; backend back → reconnect in ~1.4 s. **Redone against the real backend on 16 Dec:** `npm run smoke:e2e -w apps/extension` (starts `apps/backend` itself with a throwaway db and a test PIN), 16/16: online in 0.5 s, PATCH sync 13 ms, Ask → pending request → approve → tiktok reopens, Judge-Mode grant lapses at 20.2 s with no backend action, unblock 40 ms, alert in the feed, fail-closed with the backend killed, reconnect, queued alert keeps its time (9 ms drift), Reset Demo accepted.
 - [x] **Step 6:** Commit: `feat(ext): DNR site blocking, bedtime and block page`.
 
 ### Task 2.4: Instagram timer and Ask-Permission loop
@@ -678,7 +678,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - `crossing limit triggers applyPolicy exactly once`
   - `ticks from a hidden tab are ignored`
 - [x] **Steps 2–4:** FAIL → implement → PASS.
-- [x] **Step 5: Smoke check** in `npm run smoke -w apps/extension` (28/28 on 12 Dec), Judge mode, timer on `social-feed.localhost`: pill visible; at 30.1 s the SW moves the open tab to `why=timeup`; `usage` total 30 s sent; new navigations redirected; Ask on the block page → `askPermission`; approval + grant → tab back on the site in 0.9 s. *Redo with real Instagram + the real backend + PIN approval once 1.2–1.5 land.*
+- [x] **Step 5: Smoke check** in `npm run smoke -w apps/extension` (28/28 on 12 Dec), Judge mode, timer on `social-feed.localhost`: pill visible; at 30.1 s the SW moves the open tab to `why=timeup`; `usage` total 30 s sent; new navigations redirected; Ask on the block page → `askPermission`; approval + grant → tab back on the site in 0.9 s. *Real backend + PIN approval: covered by `smoke:e2e` (16 Dec). Real Instagram: still to check by eye.*
 - [x] **Step 6:** Commit: `feat(ext): instagram timer and ask-permission round trip`.
 
 ### Task 2.5: YouTube Shorts hider
