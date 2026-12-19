@@ -769,7 +769,9 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [ ] **Drill D, Dev Mode on.** Remove the extension → no alert. Turn Dev Mode off → the alert fires if it's still missing.
 - [ ] **Drill E, policy key deleted by hand** (admin regedit, no unlock.ps1). Expect "Browser policy removed" `critical` within 15 s.
 - [ ] **Drill F, Chrome in the background with no windows.** Close every window while Chrome keeps running in the background. The tamper monitor still counts Chrome as running, so the heartbeat must keep coming (offscreen document alive): expect no alert for 2 minutes.
-- [ ] **Step:** Commit: `docs: tamper drill checklist and results`.
+- [x] **Step:** Commit: `docs: tamper drill checklist and results` (the checklist; the results are filled in during the guided session).
+
+**Changed while planning (Task 3.2, 19 Dec):** Drill A's window is **25–40 s** after removal, not "within 35 s": the 35 s threshold counts from the last heartbeat (every 10 s) and the monitor checks every 5 s (judge mode 10–25 s). Drill E: up to 15 s (policy read interval). `docs/plans/03-tamper-drills.md` holds setup, the "how the monitor decides" rules, drills A–F, the 3.1 admin checks and the Task 7.1 resilience drills; Lane B's `drills/backend-drills-results.md` moved into it unchanged (its scripts stay in `drills/`).
 
 **Phase 3 gate:** drills A–E pass on the demo laptop.
 
@@ -1133,7 +1135,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 **Files:** Append the results to `docs/plans/03-tamper-drills.md` under "Resilience drills".
 
 - [ ] **Backend killed** (`Ctrl+C`) mid-scenario: blocks, timers, blur and self-harm still work; Supervisor/Rule Bar show "Local AI Engine Offline"; on restart, the queued alerts appear with their original times (Review Focus #1).
-- [x] **Ollama killed:** `aiEngineOnline` goes false within 15 s (the backend pings `/v1/models` every 15 s); the UI chips update; restarting Ollama recovers without restarting the backend. *(19 Dec, real Ollama on Dishant's laptop: false in 4.2–14.8 s, back in about 9 s, same backend PID. It found that "online" came before the model had loaded, so the first call after a restart timed out; fixed, so online now means the model answered. `docs/plans/drills/ollama-restart-watch.mjs`; results in `drills/backend-drills-results.md`. Re-run it on Lokesh's laptop.)*
+- [x] **Ollama killed:** `aiEngineOnline` goes false within 15 s (the backend pings `/v1/models` every 15 s); the UI chips update; restarting Ollama recovers without restarting the backend. *(19 Dec, real Ollama on Dishant's laptop: false in 4.2–14.8 s, back in about 9 s, same backend PID. It found that "online" came before the model had loaded, so the first call after a restart timed out; fixed, so online now means the model answered. `docs/plans/drills/ollama-restart-watch.mjs`; results in `03-tamper-drills.md`. Re-run it on Lokesh's laptop.)*
 - [ ] **Chrome restarted** while locked: no tamper alert; policy and usage are intact (Review Focus #2).
 - [ ] **Wi-Fi off for the whole run:** every scenario passes.
 - [ ] **Clock at 20:59 → 21:01** (change the Windows time): bedtime starts within 1 min.
@@ -1154,7 +1156,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 The real-machine boxes above stay open for the guided session.
 
-**Backend side done (Lane B, 19 Dec):** `docs/plans/drills/backend-drills.mjs` hard-kills the real backend mid-write, restarts it on the same database, and kills and restarts a stub model server (Ollama was down). 22/22 checks pass, twice: no data lost, ledger verifies, `integrity_check` ok, queued alerts keep their `queuedAt` time, `aiEngineOnline` flips in about 15 s both ways with the same backend PID. Results, plus the dashboard's behaviour with the backend down, are in `docs/plans/drills/backend-drills-results.md`, to move into `03-tamper-drills.md` once Task 3.2 creates it. The boxes above stay open for the joint run on the demo laptop (extension half, real Ollama, Chrome restart, Wi-Fi, clock).
+**Backend side done (Lane B, 19 Dec):** `docs/plans/drills/backend-drills.mjs` hard-kills the real backend mid-write, restarts it on the same database, and kills and restarts a stub model server (Ollama was down). 22/22 checks pass, twice: no data lost, ledger verifies, `integrity_check` ok, queued alerts keep their `queuedAt` time, `aiEngineOnline` flips in about 15 s both ways with the same backend PID. Results, plus the dashboard's behaviour with the backend down, are in `docs/plans/03-tamper-drills.md` under "Resilience drills" (moved by Task 3.2). The boxes above stay open for the joint run on the demo laptop (extension half, real Ollama, Chrome restart, Wi-Fi, clock).
 
 ### Task 7.2: Offline asset audit and egress proof
 
