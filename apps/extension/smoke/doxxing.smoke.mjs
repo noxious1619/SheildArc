@@ -144,7 +144,7 @@ try {
   check('clean photo + caption: posted untouched, no modal', !!p3 && p3.size === origSize && !(await page.$('shieldarc-doxxing')), `${p3?.size} vs ${origSize} bytes`);
 
   // A site without a compose form (live-site path, served by the test): the picked photo is held and checked
-  await ctx.route('https://x.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><input id="f" type="file"><p id="got">none</p><script>f.addEventListener("change",()=>{got.textContent=f.files[0]?f.files[0].name+" "+f.files[0].size:"none"})</script>' }));
+  await ctx.route('https://x.com/**', (r) => r.fulfill({ contentType: 'text/html', body: '<!doctype html><input id="f" type="file"><p id="got">none</p><p id="seen">none</p><script>f.addEventListener("input",()=>{seen.textContent="input:"+f.files.length});setInterval(()=>{if(f.files.length&&seen.textContent==="none")seen.textContent="polled:"+f.files[0].name},20);f.addEventListener("change",()=>{got.textContent=f.files[0]?f.files[0].name+" "+f.files[0].size:"none"})</script>' }));
   // It may be past the Kid preset's bedtime (21:00), which blocks every non-local site: switch it off for this check.
   await api('PATCH', '/api/policy', { bedtime: { ...policy.bedtime, enabled: false } });
   await sleep(1500);
@@ -152,7 +152,7 @@ try {
   await x.goto('https://x.com/compose/post');
   await x.setInputFiles('#f', join(ROOT, 'apps/sandbox/social-feed/compose/selfie-park.jpg'));
   await inModal(x).locator('#go').waitFor({ timeout: 30000 });
-  check('no-form site: the site does not see the photo until it is checked', (await x.textContent('#got')) === 'none');
+  check('no-form site: the site does not see the photo until it is checked (change, input or polling files)', (await x.textContent('#got')) === 'none' && (await x.textContent('#seen')) === 'none');
   await inModal(x).locator('#go').click();
   const got = await until(async () => { const t = await x.textContent('#got'); return t !== 'none' && t; }, 10000);
   check('…Sanitize & Use Photo hands the site the cleaned photo', /^selfie-park\.jpg \d+$/.test(got || '') && Number(got.split(' ')[1]) !== readFileSync(join(ROOT, 'apps/sandbox/social-feed/compose/selfie-park.jpg')).length, got || '');

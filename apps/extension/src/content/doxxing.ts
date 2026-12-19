@@ -23,9 +23,10 @@ function checkPhoto(file: File): Promise<PhotoInfo> {
         ? ((await chrome.runtime.sendMessage({ type: 'sa:ocrImage', src: await readDataUrl(file) }).catch(() => null)) as Ocr | null)
         : { error: 'photo too large to read', ms: 0 };
       const regions = o && 'blocks' in o ? piiRegions(o) : [];
-      return { file, gps: gps && Number.isFinite(gps.latitude) ? { latitude: gps.latitude, longitude: gps.longitude } : null, regions, ocrMs: o?.ms ?? 0, ...(o && 'error' in o ? { ocrError: o.error } : {}) };
+      return { file, gps: gps && Number.isFinite(gps.latitude) ? { latitude: gps.latitude, longitude: gps.longitude } : null, regions, ocrMs: o?.ms ?? 0, ...(!o ? { ocrError: 'no reply' } : 'error' in o ? { ocrError: o.error } : {}) };
     })();
     checks.set(file, p);
+    void p.then((i) => { if (i.ocrError) checks.delete(file); }); // a failed read is retried by the next check
   }
   return p;
 }
@@ -235,22 +236,32 @@ document.addEventListener('submit', (e) => {
   })();
 }, true);
 
-// 2) Sites without such a form (live single-page apps): hold a selected photo until it's checked.
-document.addEventListener('change', (e) => {
-  const input = e.target as HTMLInputElement;
+// 2) Sites without such a form (live single-page apps): hold a selected photo until it's checked. Both `input` (fires
+// first) and `change` are stopped, and the input is emptied (no events) so the site can't read `files` meanwhile.
+// shortcut: drag-and-drop and paste uploads don't pass through a file input and aren't held; cover them per live site.
+const holding = new WeakSet<HTMLInputElement>();
+const hold = (e: Event) => {
+  const input = e.target;
   if (bypass || !(input instanceof HTMLInputElement) || input.type !== 'file' || formOf(input)) return;
+  if (holding.has(input)) { e.stopImmediatePropagation(); return; } // the `change` after the `input` we already hold
   const file = input.files?.[0];
   if (!file?.type.startsWith('image/')) return;
   e.stopImmediatePropagation();
+  holding.add(input);
+  input.files = new DataTransfer().files;
   void (async () => {
-    const info = await checkPhoto(file);
-    if (!photoRisky(info)) { setFile(input, file); return; }
-    const c = await modal(info, null, null, null, true);
-    if (c.action !== 'sanitize') { setFile(input, null); return; }
-    setFile(input, await sanitize(info, c.blur));
-    void chrome.runtime.sendMessage({ type: 'sa:doxxAlert', gps: !!info.gps, photoKinds: c.blur ? [...new Set(info.regions.flatMap((r) => r.kinds))] : [], captionKinds: [], contextRisks: 0 }).catch(() => {});
+    try {
+      const info = await checkPhoto(file);
+      if (!photoRisky(info)) { setFile(input, file); return; }
+      const c = await modal(info, null, null, null, true);
+      if (c.action !== 'sanitize') return; // stays empty
+      setFile(input, await sanitize(info, c.blur));
+      void chrome.runtime.sendMessage({ type: 'sa:doxxAlert', gps: !!info.gps, photoKinds: c.blur ? [...new Set(info.regions.flatMap((r) => r.kinds))] : [], captionKinds: [], contextRisks: 0 }).catch(() => {});
+    } finally { holding.delete(input); }
   })();
-}, true);
+};
+document.addEventListener('input', hold, true);
+document.addEventListener('change', hold, true);
 
 // Start reading a photo as soon as it's picked, so the check at submit is quick.
 document.addEventListener('change', (e) => {

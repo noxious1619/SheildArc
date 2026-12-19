@@ -16,8 +16,14 @@ export const doxxAlertSchema = z.object({
 
 export async function onOcr(src: string): Promise<unknown> {
   if (!(await getCachedPolicy()).guards.antiDoxxing) return { error: 'off', ms: 0 };
-  await ensureOffscreen();
-  return chrome.runtime.sendMessage({ type: 'sa:ocr', src });
+  // Just after the offscreen document is created its listener may not be up yet ("Receiving end does not exist"):
+  // retry briefly rather than report "no text" for a photo that was never read.
+  for (let i = 0; ; i++) {
+    await ensureOffscreen();
+    const r = await chrome.runtime.sendMessage({ type: 'sa:ocr', src }).catch(() => undefined);
+    if (r !== undefined || i === 10) return r ?? { error: 'OCR not ready', ms: 0 };
+    await new Promise((ok) => setTimeout(ok, 300));
+  }
 }
 
 /** The caption only (never the photo) goes to the local backend. Down or failing → 'offline': the regexes still run. */
