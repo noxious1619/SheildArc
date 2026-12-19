@@ -47,9 +47,13 @@ Add `-WhatIf` to `lock.ps1` or `unlock.ps1` for a dry run that lists every chang
   - a state file not owned by them is ignored;
   - every entry must name one of the values above, earlier values must be whole numbers, and DNS entries must be IP addresses on an existing adapter.
 
-  `selftest.ps1` plants a hostile file to check this.
-- **The PIN goes only to the real backend.** `unlock.ps1` sends the PIN only if the program listening on port 4000 runs as the same Windows user as the unlocking admin. A program the child started while the backend was down runs as the child, so `unlock.ps1` refuses, warns and continues without the pause.
-- **Known limit:** a program running as the parent's own account could still pose as the backend (see "Fake backend on :4000" in Task 7.1).
+  - if that folder already exists as a junction or another link, or isn't owned by Administrators, it is renamed aside and never followed, and a fresh folder is created with the restricted ACL in one step;
+  - a state file that is a link or a hardlink is ignored.
+
+  `selftest.ps1` plants a hostile file, a junction and a hardlink to check this.
+- **The PIN goes only to the real backend.** Right before sending, `unlock.ps1` checks every IPv4 and IPv6 listener on `127.0.0.1:4000`. It sends the PIN only if all of them run as the same Windows user as the unlocking admin. A program the child started while the backend was down runs as the child, so `unlock.ps1` refuses, warns and continues without the pause.
+- **Known limit:** a program running as the parent's own account could still pose as the backend, and a tiny race remains between the check and the send (see "Fake backend on :4000" in Task 7.1).
+- Started from a PowerShell 7 window, Windows PowerShell can't load its own `Get-Acl`. `policy-spec.ps1` drops PowerShell 7's module folders for its own process.
 
 ## Manual checks after locking (restart Chrome first)
 

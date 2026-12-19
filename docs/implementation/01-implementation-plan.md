@@ -747,7 +747,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - The state folder is admin/SYSTEM only.
   - A state file not owned by them is ignored, and every entry is checked against the spec, so a state file the child planted can't make an admin script write other values.
   - `unlock.ps1` sends the PIN only to a port-4000 listener running as the same Windows user.
-- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 14/14, including a planted hostile state file. Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without `state.json`.
+- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 17/17, including a planted hostile state file, a junction planted as the state folder (moved aside, never followed) and a hardlinked state file (refused). Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without `state.json`.
 - Steps 2–4 (admin run, Chrome restart checks, `policyLocked: true`, unlock with the PIN and graceful pause) are for the guided session on the demo laptop.
 
 ### Task 3.2: Live tamper drills

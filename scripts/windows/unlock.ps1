@@ -28,18 +28,22 @@ if ($Root -like 'HKLM:*' -and -not (Test-IsAdmin) -and -not $WhatIfPreference) {
 # The PIN goes only to a backend running as this same Windows user. Anything else listening on the port (say, a
 # program the child started while the backend was down) runs as another user and never sees the PIN.
 function Test-BackendOwner([string]$Url) {
-  $port = ([Uri]$Url).Port
-  $conn = Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-  if (-not $conn) { throw "nothing is listening on port $port" }
-  $p = Get-Process -Id $conn.OwningProcess -IncludeUserName
+  $u = [Uri]$Url
+  if ($u.Host -ne '127.0.0.1') { throw "the backend address must be 127.0.0.1, not $($u.Host)" }
+  # Every listener on the port (IPv4 and IPv6) must run as this user; checked right before the PIN is sent.
+  $conns = @(Get-NetTCPConnection -LocalPort $u.Port -State Listen -ErrorAction SilentlyContinue)
+  if (-not $conns.Count) { throw "nothing is listening on port $($u.Port)" }
   $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-  if ($p.UserName -ne $me) { throw "port $port belongs to $($p.ProcessName) running as $($p.UserName), not $me" }
+  foreach ($c in $conns) {
+    $p = Get-Process -Id $c.OwningProcess -IncludeUserName
+    if ($p.UserName -ne $me) { throw "port $($u.Port) belongs to $($p.ProcessName) running as $($p.UserName), not $me" }
+  }
 }
 
 if (-not $NoPause -and -not $WhatIfPreference) {
   try {
-    Test-BackendOwner $Backend
     $secure = Read-Host 'Parent PIN' -AsSecureString
+    Test-BackendOwner $Backend
     $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
     try { $pin = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) } finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr) }
     $auth = Invoke-RestMethod "$Backend/api/auth/pin" -Method Post -ContentType 'application/json' -Body (@{ pin = $pin } | ConvertTo-Json) -TimeoutSec 5
@@ -65,6 +69,7 @@ function Remove-EmptyKey([string]$Path) {
 }
 
 $real = $Root -like 'HKLM:*'
+if ($real -and -not $WhatIfPreference) { Initialize-StateDir (Split-Path $StateFile) } # a planted folder is moved aside, never read
 if (Test-Path $StateFile) {
   $st = Read-State $StateFile -CheckOwner:$real
   foreach ($v in @($st.values)) { Restore-Value (Join-Path $Root $v.key) $v.name $v.prior }

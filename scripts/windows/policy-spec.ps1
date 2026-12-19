@@ -1,3 +1,9 @@
+# Started from a PowerShell 7 window, Windows PowerShell inherits 7's module folders first and then can't load its own
+# Get-Acl/Set-Acl. Use only Windows PowerShell's own module folders in this process.
+if ($PSVersionTable.PSEdition -eq 'Desktop') {
+  $env:PSModulePath = (($env:PSModulePath -split ';') | Where-Object { $_ -and ($_ -notmatch '\\PowerShell\\' -or $_ -match 'WindowsPowerShell') }) -join ';'
+}
+
 # What lock.ps1 writes, in one place for lock.ps1, unlock.ps1 and verify.ps1 (Task 3.1, D14/D18/D19).
 # The backend reads the same values read-only (apps/backend/src/tamper.ts isPolicyLocked). Never add
 # DeveloperToolsAvailability here (CLAUDE.md hard rule).
@@ -37,21 +43,45 @@ function Get-PolicyValue([string]$Path, [string]$Name) {
 # owned by them is ignored in the real (HKLM) mode, and every entry must name a value from the spec above.
 $Script:TrustedOwners = @('S-1-5-32-544', 'S-1-5-18') # BUILTIN\Administrators, NT AUTHORITY\SYSTEM
 
+function Test-TrustedOwner([string]$Path) {
+  $owner = (Get-Acl $Path).GetOwner([Security.Principal.SecurityIdentifier]).Value
+  return ($TrustedOwners -contains $owner) -or ($owner -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -and (Test-IsAdmin))
+}
+function Test-IsLink([string]$Path) {
+  $i = Get-Item $Path -Force
+  return [bool]($i.Attributes -band [IO.FileAttributes]::ReparsePoint) -or [bool]$i.LinkType
+}
+
+# Makes sure the state folder is a real folder that only Administrators and SYSTEM can change, before anything in it
+# is read or written. A folder the child made (or a junction to somewhere else) is renamed aside, never followed.
 function Initialize-StateDir([string]$Dir) {
-  New-Item $Dir -ItemType Directory -Force | Out-Null
-  $acl = New-Object Security.AccessControl.DirectorySecurity
-  $acl.SetAccessRuleProtection($true, $false) # no inherited "Users can write" entries
-  foreach ($sid in $TrustedOwners) {
-    $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
-      (New-Object Security.Principal.SecurityIdentifier $sid), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+  if (Test-Path $Dir) {
+    if ((Test-IsLink $Dir) -or -not (Test-TrustedOwner $Dir)) {
+      $aside = "$Dir.untrusted-$(Get-Date -Format yyyyMMddHHmmss)"
+      Write-Warning "$Dir is a link or not owned by Administrators: moving it aside to $aside"
+      Rename-Item $Dir $aside # renames the link itself; its target is not touched
+    }
   }
-  $acl.SetOwner((New-Object Security.Principal.SecurityIdentifier $TrustedOwners[0]))
-  Set-Acl $Dir $acl
+  if (-not (Test-Path $Dir)) {
+    $acl = New-Object Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false) # no inherited "Users can write" entries
+    foreach ($sid in $TrustedOwners) {
+      $acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule(
+        (New-Object Security.Principal.SecurityIdentifier $sid), 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+    }
+    $di = New-Object IO.DirectoryInfo $Dir # created with the ACL in one step (5.1: DirectoryInfo.Create; 7: an extension method)
+    if ('System.IO.FileSystemAclExtensions' -as [type]) { [IO.FileSystemAclExtensions]::Create($di, $acl) } else { $di.Create($acl) }
+  } else {
+    # Ours from an earlier run: re-apply the protected ACL (an admin-owned, non-link folder).
+    $acl = Get-Acl $Dir
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($r in @($acl.Access)) { if ($TrustedOwners -notcontains $r.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value) { [void]$acl.RemoveAccessRuleSpecific($r) } }
+    Set-Acl $Dir $acl
+  }
 }
 
 function Test-TrustedFile([string]$File) {
-  $owner = (Get-Acl $File).GetOwner([Security.Principal.SecurityIdentifier]).Value
-  return ($TrustedOwners -contains $owner) -or ($owner -eq [Security.Principal.WindowsIdentity]::GetCurrent().User.Value -and (Test-IsAdmin))
+  return -not (Test-IsLink $File) -and (Test-TrustedOwner $File)
 }
 
 # Reads state.json and keeps only entries that match the spec. -CheckOwner in the real (HKLM) mode.
@@ -59,7 +89,7 @@ function Read-State([string]$File, [switch]$CheckOwner) {
   $st = @{ values = @(); lists = @(); dns = @() }
   if (-not (Test-Path $File)) { return $st }
   if ($CheckOwner -and -not (Test-TrustedFile $File)) {
-    Write-Warning "$File is not owned by Administrators or SYSTEM: ignoring it."
+    Write-Warning "$File is a link or not owned by Administrators or SYSTEM: ignoring it."
     return $st
   }
   try { $raw = Get-Content $File -Raw | ConvertFrom-Json } catch { Write-Warning "Unreadable ${File}: ignoring it."; return $st }

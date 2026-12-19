@@ -27,6 +27,7 @@ if ($Root -like 'HKLM:*' -and -not (Test-IsAdmin) -and -not $WhatIfPreference) {
 
 # Earlier record (a second run must not record our own values as "what was there before").
 $real = $Root -like 'HKLM:*'
+if ($real -and -not $WhatIfPreference) { Initialize-StateDir (Split-Path $StateFile) } # before reading anything in it
 $st = Read-State $StateFile -CheckOwner:$real
 
 foreach ($v in $PolicyValues) {
@@ -70,7 +71,7 @@ if ($EnableFamilyDns) {
 }
 
 if (-not $WhatIfPreference) {
-  if ($real) { Initialize-StateDir (Split-Path $StateFile) } else { New-Item (Split-Path $StateFile) -ItemType Directory -Force | Out-Null }
+  if (-not $real) { New-Item (Split-Path $StateFile) -ItemType Directory -Force | Out-Null }
   $st | ConvertTo-Json -Depth 4 | Set-Content $StateFile -Encoding UTF8
 }
 if ($WhatIfPreference) { Write-Host 'Dry run (-WhatIf): nothing was changed.' }

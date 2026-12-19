@@ -60,5 +60,29 @@ try {
   Remove-Item 'HKCU:\Software\ShieldArcSelfTest' -Recurse -ErrorAction SilentlyContinue
   Remove-Item $state -ErrorAction SilentlyContinue
 }
+# State folder safety: a junction the child planted is moved aside (never followed), the fresh folder is
+# Administrators + SYSTEM only, and a hardlinked state file is refused. In a temp folder, no admin needed.
+. "$here\policy-spec.ps1"
+$base = Join-Path ([IO.Path]::GetTempPath()) "shieldarc-selftest-dir-$PID"
+New-Item $base -ItemType Directory | Out-Null
+$aside = @()
+try {
+  $target = Join-Path $base 'victim'; New-Item $target -ItemType Directory | Out-Null
+  $dir = Join-Path $base 'ShieldArc'
+  cmd /c mklink /J "$dir" "$target" | Out-Null
+  Initialize-StateDir $dir 3>$null
+  $aside = @(Get-ChildItem $base -Force | Where-Object Name -like 'ShieldArc.untrusted-*')
+  Check 'a planted junction is moved aside, not followed' ($aside.Count -eq 1 -and (Test-IsLink $aside[0].FullName) -and -not (Get-Acl $target).AreAccessRulesProtected)
+  $sids = @((Get-Acl $dir).Access | ForEach-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } | Sort-Object -Unique)
+  Check 'the fresh state folder is Administrators + SYSTEM only (not inherited)' (-not (Test-IsLink $dir) -and ($sids -join ',') -eq 'S-1-5-18,S-1-5-32-544' -and (Get-Acl $dir).AreAccessRulesProtected)
+  $f = Join-Path $target 'real.txt'; 'x' | Set-Content $f
+  $hl = Join-Path $base 'hl.json'; cmd /c mklink /H "$hl" "$f" | Out-Null
+  Check 'a hardlinked state file is refused' (-not (Test-TrustedFile $hl))
+} finally {
+  if (Test-Path (Join-Path $base 'ShieldArc')) { icacls (Join-Path $base 'ShieldArc') /grant "${env:USERNAME}:(F)" | Out-Null } # we own it but left ourselves out
+  foreach ($a in $aside) { cmd /c rmdir "$($a.FullName)" } # removes the junction only
+  Remove-Item $base -Recurse -Force -ErrorAction SilentlyContinue
+}
+
 if ($script:fails) { Write-Host "selftest: $script:fails failed"; exit 1 }
 Write-Host 'selftest: all passed'
