@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShieldArc · Taking a break</title>
+  <link rel="stylesheet" href="blocked.css">
+  <script type="module" src="blocked.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo" aria-hidden="true">◆</span> ShieldArc <span class="tag mono">Blocked Tab</span></div>
+    <div class="pills">
+      <span class="pill" id="presetPill">Kid Mode Active</span>
+      <span class="pill" id="linkPill"><span class="dot"></span><span id="linkText">Checking parent link…</span></span>
+      <span class="pill outline">Zero content uploaded</span>
+    </div>
+  </header>
+  <main class="stage">
+    <section class="card main">
+      <div class="row">
+        <span class="chip warn" id="reasonChip">Site Paused</span>
+        <span class="chip blue" id="modeChip">Kid Mode</span>
+        <span class="domain mono" id="domainChip"></span>
+      </div>
+      <h1 id="title">Taking a break</h1>
+      <p class="sub" id="sub"></p>
+      <hr>
+      <div class="row between"><h2>Ask Parent for +10 Minutes</h2><span class="muted small">Instant Dashboard Ping</span></div>
+      <div class="chips" role="radiogroup" aria-label="Reason">
+        <button class="reason on" data-reason="homework" role="radio" aria-checked="true">Homework / Research</button>
+        <button class="reason" data-reason="ten_mins" role="radio" aria-checked="false">Just 10 mins</button>
+        <button class="reason" data-reason="finish_message" role="radio" aria-checked="false">Finish a message</button>
+      </div>
+      <input id="note" class="note" maxlength="280" placeholder="Add a short note for Parent (optional)…" aria-label="Note for parent">
+      <div class="actions">
+        <button id="ask" class="primary">Request +10 Min Exception →</button>
+        <button id="arcade" class="secondary" hidden>🎮 Play Mini-Game (+10m)</button>
+      </div>
+      <div class="status" id="status" role="status" aria-live="polite"><span class="dot ok"></span><span id="statusText">Sends directly to Parent Control Room · Tab reloads automatically if approved</span></div>
+    </section>
+    <aside class="side">
+      <section class="card dark" id="bedCard" hidden>
+        <div class="row between"><span class="eyebrow">BEDTIME LOCKOUT ACTIVE</span><span class="range" id="bedRange"></span></div>
+        <div class="big"><span id="bedLeft"></span> <span class="small muted-dark">until morning unlock</span></div>
+        <div class="bar" id="bedBar"></div>
+      </section>
+      <section class="card" id="timeCard" hidden>
+        <div class="row between"><h2>Daily Screen-Time</h2><span class="chip warn" id="leftChip"></span></div>
+        <div class="tiles">
+          <div class="tile"><b id="usedMin"></b><span class="muted">Used on this site today</span></div>
+          <div class="tile"><b class="blue-text" id="limitMin"></b><span class="muted">Daily limit</span></div>
+        </div>
+      </section>
+      <section class="card dark">
+        <div class="row between"><span class="eyebrow pill-dark">ENFORCED LOCALLY</span><span class="mono rule">Local DNR</span></div>
+        <ul class="checks mono" id="checks"></ul>
+        <p class="muted-dark small">Zero browsing history leaves this device</p>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

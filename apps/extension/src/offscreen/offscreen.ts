@@ -1,0 +1,23 @@
+import type { ClientMsg } from '@shieldarc/shared';
+import { createSocket } from './socket';
+
+const BACKEND_WS = 'ws://127.0.0.1:4000/ws';
+let meta = { policyVersion: 0, dnrRuleCount: 0 };
+
+// Offscreen documents only get chrome.runtime, so this page relays between the backend socket and the SW.
+const relay = (m: unknown) => chrome.runtime.sendMessage(m).catch(() => {});
+const sock = createSocket(
+  BACKEND_WS,
+  (msg) => relay({ type: 'sa:server', msg }),
+  (connected) => relay({ type: 'sa:status', connected }),
+  { policyVersion: () => meta.policyVersion, dnrRuleCount: () => meta.dnrRuleCount },
+);
+
+chrome.runtime.onMessage.addListener((m: { type?: string; msg?: ClientMsg; meta?: typeof meta }, _s, respond) => {
+  if (m?.type === 'sa:send' && m.msg) respond({ sent: sock.send(m.msg) });
+  else if (m?.type === 'sa:meta' && m.meta) meta = m.meta;
+});
+
+chrome.runtime.sendMessage({ type: 'sa:getMeta' })
+  .then((r?: typeof meta) => { if (r) meta = r; })
+  .catch(() => {});
