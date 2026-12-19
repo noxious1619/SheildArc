@@ -59,7 +59,7 @@ test('needs no PIN token; sends the page text with the reality_lens schema, max_
   const t = await setup((res) => completion(res, verdict([f('Only 2 left in stock', 'fake_scarcity', 'Stock counters like this are often fake.')])));
   const r = await t.post({ text: PAGE });
   expect(r.statusCode).toBe(200);
-  expect(t.bodies[0].messages[1].content).toBe(PAGE);
+  expect(t.bodies[0].messages[1].content).toBe(`<page_text>\n${PAGE}\n</page_text>`);
   expect(t.bodies[0].max_tokens).toBe(450);
   expect(t.bodies[0].response_format.json_schema.name).toBe('reality_lens');
   expect(r.json()).toMatchObject({ findings: [{ phrase: 'Only 2 left in stock', pattern: 'fake_scarcity', explain: 'Stock counters like this are often fake.' }] });

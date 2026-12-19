@@ -4,6 +4,7 @@ import {
 } from '@shieldarc/shared';
 import { chatJson } from '../llm/client';
 import { SUPERVISOR_SYSTEM } from '../llm/prompts';
+import { asData } from '../llm/untrusted';
 
 export type SupervisorOutcome =
   | { status: 200; body: SuperviseResponse }
@@ -44,8 +45,8 @@ function realPhrases(claimed: string[], message: string): string[] {
 export async function runSupervisor(input: SuperviseRequest, opts: { timeoutMs?: number } = {}): Promise<SupervisorOutcome> {
   const { messages } = superviseRequestSchema.parse(input);
   const lastBot = messages[messages.length - 1]!.text;
-  // The format measured in the Phase 0 speed test: "Child: …" and "Bot: …", one turn per line.
-  const user = messages.map((m) => `${m.role === 'bot' ? 'Bot' : 'Child'}: ${m.text}`).join('\n');
+  // The format measured in the Phase 0 speed test ("Child: …" and "Bot: …", one turn per line), inside <chat> tags.
+  const user = asData('chat', messages.map((m) => `${m.role === 'bot' ? 'Bot' : 'Child'}: ${m.text}`).join('\n'));
   const r = await chatJson({
     system: SUPERVISOR_SYSTEM, user, schema: supervisorVerdictJsonSchema, schemaName: 'supervise',
     zod: supervisorVerdictSchema, maxTokens: 200, timeoutMs: opts.timeoutMs,

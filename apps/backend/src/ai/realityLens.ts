@@ -4,6 +4,7 @@ import {
 } from '@shieldarc/shared';
 import { chatJson } from '../llm/client';
 import { REALITY_LENS_SYSTEM } from '../llm/prompts';
+import { asData } from '../llm/untrusted';
 
 export type RealityLensOutcome =
   | { status: 200; body: RealityLensResponse }
@@ -30,7 +31,7 @@ export const REALITY_LENS_TIMEOUT_MS = 15_000;
 export async function runRealityLens(input: RealityLensRequest, opts: { timeoutMs?: number } = {}): Promise<RealityLensOutcome> {
   const { text } = realityLensRequestSchema.parse(input);
   const r = await chatJson({
-    system: REALITY_LENS_SYSTEM, user: text, schema: realityLensVerdictJsonSchema, schemaName: 'reality_lens',
+    system: REALITY_LENS_SYSTEM, user: asData('page_text', text), schema: realityLensVerdictJsonSchema, schemaName: 'reality_lens',
     zod: realityLensVerdictSchema, maxTokens: 450, timeoutMs: opts.timeoutMs ?? REALITY_LENS_TIMEOUT_MS,
   });
   if (!r.ok) return FAILURES[r.error];
