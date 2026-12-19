@@ -10,8 +10,13 @@ const status = $('status');
 const dots = [...document.querySelectorAll<HTMLSpanElement>('.dots span')];
 const params = new URLSearchParams(location.hash.slice(1));
 const forChat = params.get('for') === 'chat';
-let scope: 'item' | 'pause' | 'unlock' = forChat ? 'unlock' : 'item';
-const what = forChat ? 'The chat stays locked.' : 'The image stays hidden.';
+const forGuard = params.get('for') === 'guard';
+let scope: 'item' | 'pause' | 'unlock' | 'guard' = forChat ? 'unlock' : forGuard ? 'guard' : 'item';
+const what = forChat ? 'The chat stays locked.' : forGuard ? 'Nothing was changed.' : 'The image stays hidden.';
+const GUARDS: Record<string, string> = {
+  imageShield: 'Pre-Paint Blur', selfHarmShield: 'Self-Harm Shield', lookalikeShield: 'Lookalike Shield',
+  chatbotSupervisor: 'AI Chat Guard', realityLens: 'Reality Lens', antiDoxxing: 'Anti-Doxxing',
+};
 let busy = false;
 
 $('host').textContent = params.get('host') ?? '';
@@ -21,6 +26,15 @@ if (forChat) {
   $('h').textContent = 'Parent PIN Unlock';
   $('chip').textContent = 'PAUSED CHAT';
   $('what').textContent = 'Unlock this chat thread. The Supervisor keeps watching new messages.';
+  document.querySelector<HTMLElement>('.scopes')!.style.display = 'none';
+} else if (forGuard) {
+  // Task 2.6: a quick toggle from the toolbar popup. The backend applies it; the extension only sends the request.
+  const on = params.get('on') === '1';
+  document.title = 'ShieldArc · Parent PIN';
+  $('h').textContent = 'Parent PIN';
+  $('chip').textContent = 'QUICK TOGGLE';
+  $('host').textContent = GUARDS[params.get('guard') ?? ''] ?? '';
+  $('what').textContent = `Turn ${GUARDS[params.get('guard') ?? ''] ?? 'this guard'} ${on ? 'on' : 'off'} for this browser. The change is logged on the parent dashboard.`;
   document.querySelector<HTMLElement>('.scopes')!.style.display = 'none';
 }
 
