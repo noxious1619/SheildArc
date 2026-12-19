@@ -724,7 +724,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - It ends by printing "Reload chrome://policy or restart Chrome".
 - `unlock.ps1` (admin):
   - first asks for the Parent PIN (`Read-Host -AsSecureString`), gets a token from `POST /api/auth/pin`, then calls `POST http://127.0.0.1:4000/api/system/graceful-pause` with `{minutes: 5, reason: 'unlock'}` and the token (D31)
-  - then removes exactly the values `lock.ps1` wrote, plus the Edge key, and resets DNS to DHCP if `-EnableFamilyDns` had been used (record it in `%ProgramData%\ShieldArc\state.json`)
+  - then removes exactly the values `lock.ps1` wrote, plus the Edge key, and resets DNS to DHCP if `-EnableFamilyDns` had been used (recorded in the admin-only `HKLM\SOFTWARE\ShieldArc` lock record; see "Changed while building" below)
   - if the backend is down or the PIN is wrong, it warns and continues; the tamper alert that may follow is expected
 - `verify.ps1 -Expect Locked|Unlocked` exits 1 on mismatch.
 
@@ -747,7 +747,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - The lock record moved from `C:\ProgramData\ShieldArc\state.json` (Standard users can create folders there, so it could be planted, junctioned or raced) to `HKLM\SOFTWARE\ShieldArc`, which only admins can write.
   - Every entry is still checked against the spec.
   - `unlock.ps1` sends the PIN only after checking, right before the send, that every listener on `127.0.0.1:4000` runs as the same Windows user.
-- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 14/14, including a planted hostile lock record. Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without `state.json`.
+- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 14/14, including a planted hostile lock record. Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without a lock record.
 - Steps 2–4 (admin run, Chrome restart checks, `policyLocked: true`, unlock with the PIN and graceful pause) are for the guided session on the demo laptop.
 
 ### Task 3.2: Live tamper drills
