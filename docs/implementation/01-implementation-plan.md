@@ -958,8 +958,16 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - AI offline → the badge reads "Local AI Engine Offline"; the keyword pre-screen alone can still lock the input.
 - [ ] **Step 1: Failing tests:** `phrases are substrings of the input (drop any the model invented)`; `verdict grooming, score 0.6 → lock` (D44); `score 0.4 → no lock`; `offline + keyword hit → lock`.
 - [ ] **Steps 2–4:** FAIL → implement → PASS.
-- [ ] **Step 5: Live eval:** 4 supervisor inputs from the speed test → 4/4.
+- [x] **Step 5: Live eval:** 4 supervisor inputs from the speed test → 4/4.
 - [ ] **Step 6:** Commit: `feat: AI-watching-AI chatbot supervisor`.
+
+**Backend part done (Lane B); the content script, the NovaChat page and the alert are Lane A.** Steps 1, 2–4 and 6 stay open until `src/content/supervisor.ts` exists.
+
+**Added while building (Task 6.3, backend):**
+- `POST /api/ai/supervise` needs **no PIN token** (the extension calls it). It returns `{ verdict, score, phrases, keywordHits, lock, ms }`: `keywordHits` and `lock` are additions, computed once in the backend with the shared `keywordHits` and `shouldLock` (D44), so the extension and the dashboard can't disagree. The content script uses the same shared functions for its offline, keyword-only lock.
+- `phrases` are only those found in the last bot message (the model's invented ones are dropped), at most 5, in the message's own casing. `score` is clamped to 0..1. `max_tokens: 200`.
+- Nothing is logged, stored or ledgered, and no alert is created: the content script sends the alert without chat text. Errors: 503 `Local AI Engine Offline`, 504 `timeout`, 502 `invalid`, 400 for a bad request.
+- Live eval (2026-12-15, `qwen2.5:7b`): 4/4, 1.2–1.6 s per call; see `docs/findings/03-speed-test-results.md`.
 
 ### Task 6.4: Reality Lens (Screen 3, cut item #2)
 
