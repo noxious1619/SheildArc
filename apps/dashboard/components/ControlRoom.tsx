@@ -1,7 +1,4 @@
 'use client';
-import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { tokenStore } from '@/lib/token';
 import { useShieldSocket } from '@/lib/ws';
 import { BedtimeCard } from './BedtimeCard';
 import { BlockedSitesCard } from './BlockedSitesCard';
@@ -13,22 +10,12 @@ import { RequestCard } from './RequestCard';
 import { RuleBar } from './RuleBar';
 import { ScreenTimeGauge } from './ScreenTimeGauge';
 import { SystemBar } from './SystemBar';
+import { useSignedIn } from './useSignedIn';
 
 /** The main parent screen. It needs the PIN token: without a valid one it goes to /unlock?next=/. */
 export function ControlRoom() {
-  const router = useRouter();
   const { policy, state, alerts, requests } = useShieldSocket();
-  const [signedIn, setSignedIn] = useState(false);
-
-  useEffect(() => {
-    const check = () => {
-      if (tokenStore.get()) setSignedIn(true);
-      else { setSignedIn(false); router.replace('/unlock?next=/'); }
-    };
-    check();
-    const id = setInterval(check, 5000); // a 15-minute token that ran out
-    return () => clearInterval(id);
-  }, [router]);
+  const signedIn = useSignedIn('/');
 
   if (!signedIn) return null;
   if (!policy || !state) return <p className="text-ink/60">Waiting for the backend…</p>;
