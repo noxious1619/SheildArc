@@ -1,7 +1,48 @@
-# Task 7.1 · Backend-side resilience drills (Lane B)
+# ShieldArc tamper and resilience drills
 
-Results to move into `docs/plans/03-tamper-drills.md` under "Resilience drills" once Task 3.2 creates that file
-(it's Lane A's file; creating it here would collide with Lokesh's branch).
+Run on the **demo laptop** (Lokesh's), in the guided session. Each drill has an expected result from the code as it
+is; write the measured result and the date in the box. If a result differs, stop and write down why before changing
+anything (thresholds are in `apps/backend/src/tamper.ts`).
+
+## Setup for the tamper drills (Task 3.2)
+
+- Backend running (`npm run dev`), dashboard open at `http://localhost:3000`, extension loaded from `apps/extension/dist`.
+- Lock applied from an admin PowerShell: `scripts\windows\lock.ps1`, then `verify.ps1 -Expect Locked` → exit 0, Chrome restarted.
+- Dev Mode **off** and no graceful pause active (dashboard system chips), unless a drill says otherwise.
+- After the last drill: `scripts\windows\unlock.ps1` straight away, then `verify.ps1 -Expect Unlocked` (D19).
+
+**How the monitor decides** (backend, every 5 s): "Extension Tampered" fires once when Chrome is running **and** the
+last heartbeat is older than 35 s (20 s in judge demo mode) **and** no graceful pause **and** Dev Mode is off. The
+extension sends a heartbeat every 10 s. After sleep or Chrome starting again, the clock restarts from that moment.
+Policies are read every 15 s; "Browser policy removed" fires when they go from locked to unlocked outside a graceful pause
+and with Dev Mode off. So after an extension removal the alert lands **25–40 s** later (judge mode 10–25 s).
+
+| Drill | Steps | Expected | Result |
+|---|---|---|---|
+| **A. Extension removed** | Locked. Right-click the ShieldArc toolbar icon → "Remove from Chrome" (`chrome://extensions` itself is blocked). Start a stopwatch. | "Extension Tampered" `critical` on the dashboard within 40 s (judge mode 25 s), and a ledger entry. Verify Chain still passes. | [ ] |
+| **B. Chrome closed normally** | Extension loaded again. Close every Chrome window and wait until no `chrome.exe` is left (Task Manager), then 60 s. | No alert (`chromeRunning: false`). Starting Chrome again: no alert either. | [ ] |
+| **C. Laptop sleeps 1 min** | Chrome open. Start → Sleep, wait 1 min, wake. | No alert: the heartbeat resumes within about 10 s of waking. If one fires, write down the times and raise the threshold in a follow-up PR. | [ ] |
+| **D. Dev Mode on** | Dashboard → Dev Mode on. Remove the extension, wait 60 s. Then Dev Mode off. | No alert while Dev Mode is on. After turning it off, the alert fires within 40 s if the extension is still missing. | [ ] |
+| **E. Policy key deleted by hand** | Admin `regedit` → delete `HKLM\SOFTWARE\Policies\Google\Chrome\URLBlocklist` (no `unlock.ps1`). | "Browser policy removed" `critical` within 15 s; `policyLocked: false`. Run `lock.ps1` again afterwards. | [ ] |
+| **F. Chrome in the background, no windows** | Chrome settings → "Continue running background apps" on. Close every window; `chrome.exe` keeps running. Wait 2 min. | No alert: the offscreen document keeps the heartbeat going. If one fires, the offscreen document isn't surviving; write it down for a fix. | [ ] |
+| **3.1 checks** | After `lock.ps1` and a Chrome restart. | Incognito greyed out, Guest gone, `chrome://extensions` blocked, Edge opens nothing, SafeSearch locked, `policyLocked: true` within 15 s. `unlock.ps1` with the PIN: no tamper alert (graceful pause). | [ ] |
+
+**Phase 3 gate:** drills A–E pass on the demo laptop.
+
+## Resilience drills (Task 7.1)
+
+### Joint, on the demo laptop (to do)
+
+- [ ] **Backend killed** (`Ctrl+C`) mid-scenario: blocks, timers, blur and the self-harm shield keep working; Supervisor and the Rule Bar show "Local AI Engine Offline"; on restart the queued alerts appear with their original times.
+- [ ] **Ollama killed, real model, Lokesh's laptop:** `node docs/plans/drills/ollama-restart-watch.mjs .` (done on Dishant's laptop, below).
+- [ ] **Chrome restarted while locked:** no tamper alert; policy and usage intact.
+- [ ] **Wi-Fi off (Airplane Mode) for the whole run:** every scenario passes.
+- [ ] **Clock 20:59 → 21:01** (Windows time, admin): bedtime starts within 1 min.
+
+### Backend side (Lane B, Dishant)
+
+*Moved here from `docs/plans/drills/backend-drills-results.md` (Task 3.2), unchanged.*
+
 
 **Run on:** Dishant's laptop, 19 Dec 2026, `main` @ e8f4f0d. Throwaway SQLite databases only.
 **Script:** `SHIELDARC_PIN=<test PIN> node docs/plans/drills/backend-drills.mjs` (needs port 4000 free; ~70 s).
@@ -12,7 +53,7 @@ Wi-Fi off, the clock change) is the joint drill on the demo laptop. Ollama was n
 **stub** HTTP server that answers `/v1/models` and `/v1/chat/completions` like Ollama, on its own port (the real
 Ollama port 11434 is never touched). The real-Ollama version of drill 3 is still to do.
 
-## Results: 22/22 PASS, twice
+### Results: 22/22 PASS, twice
 
 | # | Drill | Result |
 |---|---|---|
@@ -33,7 +74,7 @@ Ollama port 11434 is never touched). The real-Ollama version of drill 3 is still
 | | **Model server restarted** | recovers in 15.0 s, **same backend PID** (no backend restart); Supervisor 200 again |
 | | No request left the laptop (`egressCount`) | 0 |
 
-## Drill 3 with the real Ollama (19 Dec, qwen2.5:7b)
+### Drill 3 with the real Ollama (19 Dec, qwen2.5:7b)
 
 `SHIELDARC_PIN=<test PIN> node docs/plans/drills/ollama-restart-watch.mjs .` starts a backend on a throwaway database and
 watches while a person quits Ollama from the tray and starts it again from the Start menu.
@@ -52,7 +93,7 @@ while every AI call in that window timed out. **Fix** (`apps/backend/src/llm/hea
 first, and the flag turns true only when the model has answered. A failed warm-up stays offline and is retried on the
 next check. Two tests in `test/llmHealth.test.ts`, written first.
 
-## Dashboard while the backend is down (manual, in-app browser, live dashboard dev server)
+### Dashboard while the backend is down (manual, in-app browser, live dashboard dev server)
 
 - The Control Room header chip went from **Backend connected** to **Backend offline** within 5 s of the kill; the page
   kept the last-known state (Kid Mode, policy v1).
@@ -62,7 +103,7 @@ next check. Two tests in `test/llmHealth.test.ts`, written first.
 - Console: only refused connections while the backend was down (the WebSocket retries back off) and the one
   deliberate 401. No uncaught exceptions.
 
-## Still to do (joint, on the demo laptop)
+### Still to do (joint, on the demo laptop)
 - [ ] Extension half of "backend killed": blocks, timers, blur and self-harm keep working; alerts queue and flush with their original times.
 - [ ] Drill 3 with the real Ollama on **Lokesh's laptop** (`ollama-restart-watch.mjs`). Done on Dishant's, above.
 - [ ] Chrome restarted while locked; Wi-Fi off for the whole run; clock 20:59 → 21:01.
