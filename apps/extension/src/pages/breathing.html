@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShieldArc · Take a quiet minute</title>
+  <link rel="stylesheet" href="breathing.css">
+  <script type="module" src="breathing.js"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="brand"><span class="logo" aria-hidden="true">◆</span> ShieldArc <span class="tag">Support Pause</span></div>
+    <div class="pills">
+      <span class="pill ok"><span class="dot"></span>Private · Local Care</span>
+      <span class="pill outline">Search Terms Not Logged</span>
+    </div>
+  </header>
+  <main class="stage">
+    <section class="card main" aria-labelledby="h">
+      <div class="row between"><span class="chip">Take a Quiet Minute</span><span class="muted">Guided Breathing</span></div>
+      <h1 id="h">You don't have to carry this alone.</h1>
+      <p class="sub">Let's slow things down for a moment. Real people are available to listen right now, free and confidentially, with no judgment.</p>
+      <div class="breath" aria-hidden="true">
+        <div class="ring"></div>
+        <div class="halo"></div>
+        <div class="core"><span id="phase">Inhale</span><small>4s</small></div>
+      </div>
+      <p class="sr" role="status" aria-live="polite" id="phaseLive">Breathe in for 4 seconds</p>
+      <div class="phases" aria-hidden="true">
+        <span class="ph on" data-p="0">Inhale 4s</span><span class="ph" data-p="1">Hold 4s</span><span class="ph" data-p="2">Exhale 4s</span>
+      </div>
+      <div class="row between bottom">
+        <div class="row">
+          <span class="chip outline-blue">4-4-4 Calm Pace</span>
+          <button id="motion" class="btn" aria-pressed="false">Pause Motion</button>
+        </div>
+        <span class="muted">Take all the time you need</span>
+      </div>
+    </section>
+    <aside class="side">
+      <section class="card dark" aria-label="Helplines">
+        <div class="row between"><span class="chip green">FREE &amp; CONFIDENTIAL · 24/7</span><span class="muted-d">Real Counselors</span></div>
+        <div class="line">
+          <div><b>Tele-MANAS</b><small>24/7 National Mental Health Helpline</small></div>
+          <a class="call primary" href="tel:14416">Call 14416</a>
+        </div>
+        <div class="line">
+          <div><b>CHILDLINE India</b><small>24/7 Support for Children &amp; Teens</small></div>
+          <a class="call" href="tel:1098">Call 1098</a>
+        </div>
+        <p class="outside">Outside India? Open <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com →</a></p>
+      </section>
+      <section class="card" aria-labelledby="reach">
+        <div class="row between"><h2 id="reach">Reach Out &amp; Ground Yourself</h2><span class="chip">No Pressure</span></div>
+        <div class="ping">
+          <div><b>Message a Trusted Parent</b><small>Sends a gentle check-in ping without showing what you typed</small></div>
+          <button id="ping" class="btn blue">Send Ping</button>
+        </div>
+        <p class="pingStatus" id="pingStatus" role="status" aria-live="polite"></p>
+        <ol class="ground">
+          <li><label><span class="n">1</span>Look around and name 3 blue objects in the room<input type="checkbox"></label></li>
+          <li><label><span class="n">2</span>Drop your shoulders and take one sip of water<input type="checkbox"></label></li>
+          <li><label><span class="n">3</span>Sit in the same room as someone you trust<input type="checkbox"></label></li>
+        </ol>
+      </section>
+      <section class="card dark" aria-label="Privacy guarantee">
+        <span class="chip navy">PRIVACY GUARANTEE</span>
+        <p class="ok">✓ Search query masked locally · Not saved to browser history</p>
+        <p class="ok">✓ Parent notification omits exact search words</p>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

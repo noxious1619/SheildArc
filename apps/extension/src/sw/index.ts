@@ -2,8 +2,14 @@ import { alertInputSchema, domainSchema, permissionReasonSchema, serverMsgSchema
 import { z } from 'zod';
 import { flushQueue, queueAlert, type Transport } from './alertQueue';
 import { applyPolicy } from './applyPolicy';
-import { classifyMsgSchema, fromPinPage, onClassify, onOpenPin, onPinOverride, onPinTabChanged, onPinWindowClosed, pinMsgSchema } from './blur';
+import { classifyMsgSchema, forgetTabImages, fromPinPage, guardPinMsgSchema, onClassify, onOpenGuardPin, onOpenPin, onPinOverride, onPinTabChanged, onPinWindowClosed, pinMsgSchema } from './blur';
 import { ensureOffscreen } from './offscreenManager';
+import { checkIn, fromBreathingPage, onSelfHarm } from './selfHarm';
+import { onLookalike } from './lookalike';
+import { lockedVerdict, onSupervise, superviseMsgSchema } from './supervisor';
+import { captionMsgSchema, doxxAlertSchema, ocrMsgSchema, onCaption, onDoxxAlert, onOcr } from './doxxing';
+import { memeMsgSchema, onMeme } from './meme';
+import { lensAlertMsgSchema, lensMsgSchema, onLensAlert, onRealityLens } from './realityLens';
 import { getCachedPolicy, onServerPolicy } from './policyCache';
 import { resetLocal, status, tick, type UsageCtx } from './usage';
 
@@ -108,6 +114,12 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
       void usageCtx().then((c) => status(r.data.host, new Date(), c)).then(respond);
       return true;
     }
+    case 'sa:meme': {
+      const r = memeMsgSchema.safeParse(m);
+      if (!r.success || sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
+      void onMeme(r.data.url, sender, (a) => queueAlert(a, transport)).then(respond, () => respond(null));
+      return true;
+    }
     case 'sa:classify': {
       // From blur.js in any page: the URLs are untrusted (validated here, filtered by fetchable()).
       const r = classifyMsgSchema.safeParse(m);
@@ -121,9 +133,65 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
       void onPinOverride(r.data, sender, (a) => queueAlert(a, transport)).then(respond);
       return true;
     }
-    case 'sa:openPin':
-      if (sender.id === chrome.runtime.id && sender.tab) void onOpenPin(sender);
+    case 'sa:realityLens': {
+      const r = lensMsgSchema.safeParse(m);
+      if (!r.success || sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0) { respond(null); return; }
+      void onRealityLens(r.data.text).then(respond);
+      return true;
+    }
+    case 'sa:lensAlert': {
+      const r = lensAlertMsgSchema.safeParse(m);
+      if (r.success && sender.id === chrome.runtime.id && sender.tab) onLensAlert(r.data.patterns, sender, (a) => queueAlert(a, transport));
       return;
+    }
+    case 'sa:ocrImage': {
+      const r = ocrMsgSchema.safeParse(m);
+      if (!r.success || sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
+      void onOcr(r.data.src).then(respond, () => respond(null));
+      return true;
+    }
+    case 'sa:caption': {
+      const r = captionMsgSchema.safeParse(m);
+      if (!r.success || sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
+      void onCaption(r.data.text).then(respond);
+      return true;
+    }
+    case 'sa:doxxAlert': {
+      const r = doxxAlertSchema.safeParse(m);
+      if (r.success && sender.id === chrome.runtime.id && sender.tab) onDoxxAlert(r.data, sender, (a) => queueAlert(a, transport));
+      return;
+    }
+    case 'sa:supervise': {
+      const r = superviseMsgSchema.safeParse(m);
+      if (!r.success || sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0) { respond(null); return; }
+      void onSupervise(r.data.messages, sender, (a) => queueAlert(a, transport)).then(respond);
+      return true;
+    }
+    case 'sa:supState':
+      if (sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
+      void lockedVerdict(sender).then((verdict) => respond({ verdict }));
+      return true;
+    case 'sa:lookalike':
+      if (sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
+      void onLookalike(m.form === true, sender, (a) => queueAlert(a, transport)).then(respond);
+      return true;
+    case 'sa:selfHarm':
+      if (sender.id === chrome.runtime.id && sender.tab && typeof m.url === 'string' && m.url.length < 8192) {
+        void onSelfHarm(m.url, sender, (a) => queueAlert(a, transport));
+      }
+      return;
+    case 'sa:checkIn':
+      if (!fromBreathingPage(sender)) { respond(null); return; }
+      void checkIn((a) => queueAlert(a, transport)).then(() => transport.connected()).then((connected) => respond({ connected }));
+      return true;
+    case 'sa:openPin':
+      if (sender.id === chrome.runtime.id && sender.tab) void onOpenPin(sender, m.kind === 'chat' ? 'chat' : 'blur');
+      return;
+    case 'sa:openGuardPin': { // only from the toolbar popup
+      const r = guardPinMsgSchema.safeParse(m);
+      if (r.success && sender.id === chrome.runtime.id && (sender.url ?? '').startsWith(chrome.runtime.getURL('popup.html'))) void onOpenGuardPin(r.data);
+      return;
+    }
     case 'sa:pinCancel':
       if (fromPinPage(sender)) void chrome.windows.remove(sender.tab!.windowId).catch(() => {}); // onRemoved sends the cancel
       return;
@@ -134,8 +202,8 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
 });
 
 chrome.windows.onRemoved.addListener((id) => void onPinWindowClosed(id));
-chrome.tabs.onUpdated.addListener((id, info) => { if (info.url) void onPinTabChanged(id, info.url); });
-chrome.tabs.onRemoved.addListener((id) => void onPinTabChanged(id, undefined));
+chrome.tabs.onUpdated.addListener((id, info) => { if (info.url) { void onPinTabChanged(id, info.url); forgetTabImages(id); } });
+chrome.tabs.onRemoved.addListener((id) => { void onPinTabChanged(id, undefined); forgetTabImages(id); });
 
 chrome.alarms.onAlarm.addListener((a) => {
   // One 1-minute alarm: recreates the offscreen doc if it died (D23) and re-runs rules so bedtime starts on time.
