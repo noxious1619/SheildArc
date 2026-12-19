@@ -1111,6 +1111,16 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
   - Grant expiry, bedtime and the date key trust the Windows clock (changing it needs admin, which the child's Standard account doesn't have).
 - [ ] Commit: `docs: resilience drill results`.
 
+**Extension half automated (19 Dec):** `npm run smoke:resilience -w apps/extension`, 16/16 twice. The backend is hard-killed mid-scenario, then:
+- blocks, the shop timer (judge mode), self-harm and the lookalike banner keep working;
+- no image is shown unchecked, and NSFWJS still classifies on-device;
+- alerts queue, never holding the search words;
+- Chrome restarts with the backend still down and the cached policy holds;
+- on restart every queued alert arrives with its original time;
+- `egressCount` stays 0.
+
+The real-machine boxes above stay open for the guided session.
+
 **Backend side done (Lane B, 19 Dec):** `docs/plans/drills/backend-drills.mjs` hard-kills the real backend mid-write, restarts it on the same database, and kills and restarts a stub model server (Ollama was down). 22/22 checks pass, twice: no data lost, ledger verifies, `integrity_check` ok, queued alerts keep their `queuedAt` time, `aiEngineOnline` flips in about 15 s both ways with the same backend PID. Results, plus the dashboard's behaviour with the backend down, are in `docs/plans/drills/backend-drills-results.md`, to move into `03-tamper-drills.md` once Task 3.2 creates it. The boxes above stay open for the joint run on the demo laptop (extension half, real Ollama, Chrome restart, Wi-Fi, clock).
 
 ### Task 7.2: Offline asset audit and egress proof
@@ -1120,8 +1130,8 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 **Files:** Create `scripts/check-offline.mjs`. Test: it is the test.
 
 - Scans `apps/extension/dist`, `apps/dashboard/.next/static` and `apps/sandbox` for `https?://` URLs that aren't localhost / 127.0.0.1 / `*.localhost`, ignoring an allowlist of documentation strings (helpline `findahelpline.com` shown as text, licence URLs). It exits 1 with a list.
-- [ ] Add `npm run check:offline` to the root `test` script. It must pass.
-- [ ] Commit: `test: offline asset audit`.
+- [x] Add `npm run check:offline` to the root `test` script. It must pass. *(19 Dec: passes over the extension dist, the dashboard's production build and the sandbox; allowlist tuned in Task 6.6, tesseract's CDN defaults rewritten at build time.)*
+- [x] Commit: `test: offline asset audit`.
 
 ### Task 7.3: Performance pass
 
