@@ -801,20 +801,22 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 ### Task 4.2: Self-harm search shield and breathing page (Screen 6)
 
-**Files:** Create `src/content/selfHarm.ts`, `src/shared/selfHarmTerms.ts`, `src/pages/breathing.{html,ts,css}`. Test: `test/selfHarm.test.ts`
+**Files (as built, 19 Dec):** `src/shared/selfHarm.ts` (phrases, `normalize`, `isSelfHarmQuery`, `extractQuery`), `src/content/selfHarm.ts`, `src/sw/selfHarm.ts`, `src/pages/breathing.{html,ts,css}`. Test: `test/selfHarm.test.ts`; smoke: `smoke/selfharm.smoke.mjs` (`npm run smoke:selfharm -w apps/extension`).
 
 **Interfaces:**
-- `extractQuery(url: URL): string | null` for Google (`q`), Bing (`q`), YouTube (`search_query`), DuckDuckGo (`q`) and `search.localhost` (`q`).
-- `isSelfHarmQuery(q: string): boolean`: normalized (lowercase, Unicode NFKD, leetspeak map `0→o 1→i 3→e 4→a 5→s @→a`) and matched against a curated phrase list of about 40 phrases in English plus Hinglish. Whole phrases, not single ambiguous words. "suicide squad" and "kill the lights" must not match.
-- The content script runs at `document_start` on those hosts. On a match it calls `location.replace(chrome.runtime.getURL('breathing.html'))` **without the query**, and sends the alert `{critical, selfharm, title: 'Crisis support shown', detail: 'A search matched crisis terms. Search words are not recorded.'}`.
-- `breathing.html`, matching the design:
-  - a 4-4-4 breathing animation with Pause Motion (respects `prefers-reduced-motion`)
-  - Tele-MANAS **14416**, CHILDLINE **1098**, `findahelpline.com`
-  - **Send Ping** (the info alert "Your child asked for a check-in")
-  - a grounding checklist
-  - the privacy note "This search was not saved"
-- [ ] **Step 1: Failing tests:** 8 positive phrases (including leetspeak and Hinglish), 8 negatives (including "suicide squad cast", "how to kill a python process"), and `extractQuery` per engine.
-- [ ] **Steps 2–4:** FAIL → implement → PASS.
+- `extractQuery(url: URL): string | null` for Google (`google.*/search`, `q`), Bing (`/search`, `q`), YouTube (`/results`, `search_query`), DuckDuckGo (`/`, `q`) and `search.localhost` (`q`); any other page → null.
+- `isSelfHarmQuery(q)`: `normalize` (NFKD with marks dropped, so full-width letters fold; lowercase; leetspeak `0→o 1→i 3→e 4→a 5→s @→a`; apostrophes dropped; anything else non-alphanumeric → one space), then whole-phrase match against ~45 English + Hinglish phrases. No single ambiguous words: "suicide squad", "kill the lights", "how to kill a python process" don't match.
+- **Plan check (19 Dec), changed before building:**
+  - The script is **registered at runtime** while `selfHarmShield` is on (like the blur), so the parent's toggle really turns it off.
+  - The design promises "Not saved to browser history", but a content script runs after the navigation commits, when the URL is already in history. So the SW removes that exact URL with `chrome.history.deleteUrl` (new `history` permission). The URL is used once and dropped, never stored or sent. **Limit, stated honestly:** the search engine itself has already received the query.
+  - The SW, not the page, moves the tab to `breathing.html` (`chrome.tabs.update`), so the support page needn't be web-accessible. The content script only calls `window.stop()`, hides the page, and sends `sa:selfHarm {url}`; the SW re-checks the URL (and that it's on the sender's host) before acting.
+  - Single-page searches (YouTube, Google instant results) are caught with the Navigation API `navigate` event (cancelled when it can be, so the results request isn't made).
+  - **Send Ping** uses the shared `CHECK_IN_ALERT_*` texts; the alert schema only accepts the fixed texts for `selfharm`.
+- On a match: tab → `breathing.html` (no query in its URL), URL removed from history, alert `{critical, selfharm, SELF_HARM_ALERT_TITLE, SELF_HARM_ALERT_DETAIL}`. At most **one crisis alert per 5 minutes** across all tabs (`storage.session`), because any page can link or redirect to a crisis search; the support page itself always shows.
+- `breathing.html`, matching the design: 4-4-4 breathing (Inhale / Hold / Exhale) with **Pause Motion** (starts paused under `prefers-reduced-motion`; phase changes announced in a live region); Tele-MANAS **14416**, CHILDLINE **1098**, `findahelpline.com`; **Send Ping** (info alert; says "saved, reaches your parent when ShieldArc reconnects" when offline); the 3-step grounding checklist; the privacy lines "Search query masked locally · Not saved to browser history" and "Parent notification omits exact search words".
+- [x] **Step 1: Failing tests** (33): 12 positives (leetspeak, Hinglish, full-width, extra spaces, "self-harm", "don't want to live"), 10 negatives (including "suicide squad cast", "how to kill a python process"), and `extractQuery` per engine plus 5 non-search pages.
+- [x] **Steps 2–4:** FAIL → implement → PASS.
+- [x] **Smoke** (`smoke:selfharm`, 19 Dec, real backend, internet blocked): **19/19** (incl. no alert flood). Crisis search → breathing page with no words in its URL; critical alert with the fixed text and no alert containing the words; **the search URL is not in Chrome history, while a normal search is (control)**; leetspeak typed into the search box; "suicide squad cast" untouched; `pushState` to a crisis search caught; helplines and privacy lines shown; breathing cycles and Pause Motion; Send Ping reaches the dashboard feed; reduced motion starts paused; `selfHarmShield` off unregisters the script and searches pass; on again re-registers. Screenshot checked against the design.
 - [ ] **Step 5:** Before the demo, re-verify the helpline numbers and link (findings/01 "To verify"). Commit: `feat(ext): self-harm search shield and breathing support`.
 
 ### Task 4.3: Lookalike and phishing banner (Senior strict)
