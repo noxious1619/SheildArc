@@ -56,6 +56,9 @@ Good sign: the mock sites (`social-feed.local`, `companion-ai.local`) already ma
 
 ## To verify before the demo
 
-- Helpline numbers and links (Tele-MANAS 14416, CHILDLINE 1098, findahelpline.com) still work.
+- ~~Helpline numbers and links (Tele-MANAS 14416, CHILDLINE 1098, findahelpline.com) still work.~~ Checked 20 Dec 2026 (Dishant, web search):
+  - **Tele-MANAS 14416** (alternate 1-800-891-4416): working, free, 24/7, 20 languages. The Health Ministry confirmed it for World Mental Health Day, Oct 2026 ([PIB](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2321522&reg=48&lang=2)).
+  - **1098** still works, but it is no longer run by the CHILDLINE India Foundation. The Ministry of Women and Child Development moved it to the states and connected it to the 112 emergency system (ERSS-112), state by state ([PIB](https://www.pib.gov.in/PressReleasePage.aspx?PRID=1933794&reg=48&lang=2), [Haryana WCD](https://wcdhry.gov.in/child-help-line-chl/)). The breathing page's label "CHILDLINE India" should read **"Child Helpline 1098"** (Lane A, `apps/extension/src/pages/breathing.html`).
+  - **findahelpline.com** is live and lists Tele MANAS ([findahelpline.com](https://findahelpline.com/organizations/tele-manas)).
 - ~~Whether the hackathon rules allow pre-built work~~: yes (decision 05).
 - Chrome + Edge registry policies need admin rights on the demo laptop.

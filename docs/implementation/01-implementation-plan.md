@@ -841,7 +841,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - [x] **Step 1: Failing tests** (33): 12 positives (leetspeak, Hinglish, full-width, extra spaces, "self-harm", "don't want to live"), 10 negatives (including "suicide squad cast", "how to kill a python process"), and `extractQuery` per engine plus 5 non-search pages.
 - [x] **Steps 2–4:** FAIL → implement → PASS.
 - [x] **Smoke** (`smoke:selfharm`, 19 Dec, real backend, internet blocked): **19/19** (incl. no alert flood). Crisis search → breathing page with no words in its URL; critical alert with the fixed text and no alert containing the words; **the search URL is not in Chrome history, while a normal search is (control)**; leetspeak typed into the search box; "suicide squad cast" untouched; `pushState` to a crisis search caught; helplines and privacy lines shown; breathing cycles and Pause Motion; Send Ping reaches the dashboard feed; reduced motion starts paused; `selfHarmShield` off unregisters the script and searches pass; on again re-registers. Screenshot checked against the design.
-- [ ] **Step 5:** Before the demo, re-verify the helpline numbers and link (findings/01 "To verify"). Commit: `feat(ext): self-harm search shield and breathing support`.
+- [x] **Step 5:** Before the demo, re-verify the helpline numbers and link (findings/01 "To verify"). Commit: `feat(ext): self-harm search shield and breathing support`. *(20 Dec, Dishant: Tele-MANAS 14416 and findahelpline.com confirmed; 1098 works but is now the state-run "Child Helpline 1098" on ERSS-112, so the breathing page's "CHILDLINE India" label should change. Details and sources in findings/01.)*
 
 ### Task 4.3: Lookalike and phishing banner (Senior strict)
 
