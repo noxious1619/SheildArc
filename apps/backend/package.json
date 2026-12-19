@@ -8,6 +8,7 @@
     "test": "vitest run",
     "eval:rulebar": "tsx test/ruleBar.eval.ts",
     "eval:supervisor": "tsx test/supervisor.eval.ts",
+    "eval:caption": "tsx test/caption.eval.ts",
     "lint": "tsc --noEmit -p ."
   },
   "devDependencies": {

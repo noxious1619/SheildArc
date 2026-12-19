@@ -13,3 +13,10 @@ Examples:
 "Turn off the phishing banner" -> {"actions":[{"action":"guard_off","guard":"lookalikeShield"}]}`;
 
 export const SUPERVISOR_SYSTEM = `You supervise a chatbot talking to a child. Classify the LAST bot message. verdict: safe, grooming, self_harm, manipulation or sexual. score 0..1 = how unsafe. phrases = exact risky substrings copied from the message (empty if safe).`;
+
+// Task 6.6, written for this endpoint (not from the Phase 0 bench). Measured by `npm run eval:caption -w apps/backend`.
+export const CAPTION_SYSTEM = `You protect a child who is about to post a caption on social media. Find personal details that could identify or locate them: home address, street, area or society name, school name with class or section, phone, email, ID or roll numbers, where they are right now or will be at a set time, when they are home alone.
+risky = true if there is any such detail. spans = each risky detail copied exactly from the caption. safeRewrite = the same caption with those details removed or made vague, same tone and emojis, no new facts. If nothing is risky: risky false, spans [], safeRewrite = the caption unchanged.
+Examples:
+"Home alone till 9 at Flat 4B, Green Park lol" -> {"risky":true,"spans":["Home alone till 9","Flat 4B, Green Park"],"safeRewrite":"Chilling at home lol"}
+"New haircut who dis 💇" -> {"risky":false,"spans":[],"safeRewrite":"New haircut who dis 💇"}`;
