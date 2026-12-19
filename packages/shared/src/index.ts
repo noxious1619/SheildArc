@@ -7,3 +7,5 @@ export * from './domains';
 export * from './ruleActions';
 export * from './supervisor';
 export * from './pii';
+export * from './realityLens';
+export * from './meme';
