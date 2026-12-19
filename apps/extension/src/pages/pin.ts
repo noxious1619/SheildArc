@@ -8,10 +8,21 @@ const pin = $<HTMLInputElement>('pin');
 const go = $<HTMLButtonElement>('go');
 const status = $('status');
 const dots = [...document.querySelectorAll<HTMLSpanElement>('.dots span')];
-let scope: 'item' | 'pause' = 'item';
+const params = new URLSearchParams(location.hash.slice(1));
+const forChat = params.get('for') === 'chat';
+let scope: 'item' | 'pause' | 'unlock' = forChat ? 'unlock' : 'item';
+const what = forChat ? 'The chat stays locked.' : 'The image stays hidden.';
 let busy = false;
 
-$('host').textContent = new URLSearchParams(location.hash.slice(1)).get('host') ?? '';
+$('host').textContent = params.get('host') ?? '';
+if (forChat) {
+  // Task 6.3: the same PIN window unlocks a chatbot thread the Supervisor paused.
+  document.title = 'ShieldArc · Parent PIN Unlock';
+  $('h').textContent = 'Parent PIN Unlock';
+  $('chip').textContent = 'PAUSED CHAT';
+  $('what').textContent = 'Unlock this chat thread. The Supervisor keeps watching new messages.';
+  document.querySelector<HTMLElement>('.scopes')!.style.display = 'none';
+}
 
 function render() {
   const n = pin.value.length;
@@ -48,13 +59,13 @@ async function submit() {
   busy = true; render(); say('Checking…');
   const r: Reply = await chrome.runtime.sendMessage({ type: 'sa:pinOverride', pin: pin.value, scope }).catch(() => null);
   busy = false; pin.value = ''; render();
-  if (!r) say("Couldn't reach ShieldArc. The image stays hidden.", true);
+  if (!r) say(`Couldn't reach ShieldArc. ${what}`, true);
   else if ('ok' in r) say('Unlocked');
   else if ('attemptsLeft' in r) say(`Wrong PIN · ${r.attemptsLeft} attempt${r.attemptsLeft === 1 ? '' : 's'} left`, true);
   else if ('lockedUntil' in r) {
     const s = Math.max(0, Math.ceil((Date.parse(r.lockedUntil) - Date.now()) / 1000));
     say(`Too many tries · locked for ${s} s`, true);
-  } else say("The ShieldArc backend is offline, so the PIN can't be checked. The image stays hidden.", true);
+  } else say(`The ShieldArc backend is offline, so the PIN can't be checked. ${what}`, true);
 }
 
 render();
