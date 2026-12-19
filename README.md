@@ -18,7 +18,7 @@ Started for AI Vibeathon 1.0. The event was cancelled on 16 Dec 2026, and the pr
 | **Reality Lens · Meme Shield · anti-doxxing** | `http://shop.localhost:4000`, the feed's meme, the feed's compose box | Dark patterns called out on the page; a harmful meme re-blurred from its OCR text; a risky caption rewritten before posting. |
 | **Tamper audit** | Dashboard → Alert Feed & Tamper Audit | Removing the extension raises a `critical` alert. Every alert and policy change goes into a SHA-256 hash-chained ledger; **Verify Chain** checks it. |
 
-The Red-Team hub at `http://redteam.localhost:4000` links every scenario. As of 20 Dec, blocking, timers, Ask Permission, Shorts hiding and the blur are on `main`; the self-harm shield, lookalike banner, Supervisor page, anti-doxxing, popup, Reality Lens, Meme Shield and the lock scripts are in open PRs #41–#50. Screenshots of the real build will be added after the rehearsal (Task 8.2). The design images in `ShieldArc media/` predate some wording fixes, so they aren't used here.
+The Red-Team hub at `http://redteam.localhost:4000` links every scenario. Screenshots of the real build will be added after the rehearsal (Task 8.2). The design images in `ShieldArc media/` predate some wording fixes, so they aren't used here.
 
 ## Architecture
 
@@ -87,7 +87,7 @@ Method and all runs: [docs/findings/03-speed-test-results.md](docs/findings/03-s
 ## How it holds up
 
 - **Innovation:** blur before first paint, plain-English rules where code (not the model) builds the policy, an AI that supervises other AI chatbots, and tamper detection with a hash-chained audit log.
-- **Feasibility:** everything above runs on a mid-range laptop, offline, against real Chrome and Windows policies. Resilience drills (backend hard-killed mid-write, Ollama quit and restarted) are in [docs/plans/drills/](docs/plans/drills/).
+- **Feasibility:** everything above runs on a mid-range laptop, offline, against real Chrome and Windows policies. Tamper and resilience drills (backend hard-killed mid-write, Chrome restarted with the backend down, Ollama quit and restarted) are in [docs/plans/03-tamper-drills.md](docs/plans/03-tamper-drills.md).
 - **Scalability:** no server cost per family, because it runs on hardware they already own. The same policy model extends to more than one child profile, and to a school fleet through the same Chrome and Windows policies.
 - **Privacy:** the extension sends only the short text a check needs, to `127.0.0.1`. Alerts carry the category, never the content. The offline audit (`npm run check:offline`, part of `npm test`) fails if any bundled file points at the internet.
 
@@ -96,6 +96,9 @@ Method and all runs: [docs/findings/03-speed-test-results.md](docs/findings/03-s
 - **Windows and Chrome only.** Edge is blocked by policy while locked. Firefox and Brave are out of scope.
 - **The child uses a Standard Windows account.** With admin rights, anyone can remove the policies.
 - **The extension can be removed,** but removal is detected and the parent is alerted.
+- **Someone who can run programs on the laptop can fool the backend and the extension.** Any local program can open the backend's socket and send fake heartbeats, which silences tamper detection. A program that takes port 4000 while the backend is down can also push a permissive policy to the extension; signing policies is planned. The extension can't hold a secret the child can't read.
+- **The audit log is tamper-evident, not tamper-proof.** Editing a row breaks Verify Chain, but someone with write access to the database file can recompute every hash, or delete the newest entries.
+- **Time-based rules trust the Windows clock.** Changing it needs admin, which the child's Standard account doesn't have.
 - **The local model can be wrong.** Every AI check has a keyword or regex baseline next to it, and phrases the model quotes are kept only if they really appear in the text.
 - **Prompt injection:** outside text is passed to the model inside data tags with an instruction not to follow it. That makes injection harder, not impossible; the keyword and regex checks don't depend on the model.
 
