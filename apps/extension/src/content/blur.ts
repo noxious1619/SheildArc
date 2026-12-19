@@ -139,9 +139,9 @@ function switchOff() {
   observer.disconnect();
 }
 
-chrome.runtime.onMessage.addListener((m: { type?: string; ok?: boolean; scope?: 'item' | 'pause' }) => {
+chrome.runtime.onMessage.addListener((m: { type?: string; ok?: boolean; scope?: 'item' | 'pause'; kind?: string }) => {
   if (m?.type === 'sa:blurOff') switchOff();
-  else if (m?.type === 'sa:pinDone' && pinFor) {
+  else if (m?.type === 'sa:pinDone' && m.kind === 'blur' && pinFor) {
     if (m.ok && m.scope === 'pause') {
       for (const img of document.images) if (img.dataset.sa !== 'ok') mark(img, 'ok');
       for (const [u, v] of verdicts) verdicts.set(u, { ...v, verdict: 'safe' });

@@ -2,6 +2,7 @@ import { dateKey, type PolicyConfig } from '@shieldarc/shared';
 import { syncBlurScript } from './blur';
 import { syncSelfHarmScript } from './selfHarm';
 import { syncLookalikeScript } from './lookalike';
+import { syncSupervisorScript } from './supervisor';
 import { buildRules, nextGrantExpiry, redirectFor } from './rules';
 import { timerMatches } from './usage';
 
@@ -44,6 +45,7 @@ export function applyPolicy(p: PolicyConfig): Promise<number> {
     await syncBlurScript(p.guards.imageShield).catch((e) => console.error('[ShieldArc] blur script sync failed', e));
     await syncSelfHarmScript(p.guards.selfHarmShield).catch((e) => console.error('[ShieldArc] self-harm script sync failed', e));
     await syncLookalikeScript(p.guards.lookalikeShield).catch((e) => console.error('[ShieldArc] lookalike script sync failed', e));
+    await syncSupervisorScript(p.guards.chatbotSupervisor).catch((e) => console.error('[ShieldArc] supervisor script sync failed', e));
     chrome.runtime.sendMessage({ type: 'sa:meta', meta: { policyVersion: p.version, dnrRuleCount: count } }).catch(() => {});
     return count;
   };

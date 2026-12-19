@@ -4,13 +4,16 @@ import { verdictFor, type Scores, type Verdict } from '../shared/blurDecision';
 import { fetchable } from '../shared/fetchable';
 import { ensureOffscreen } from './offscreenManager';
 import { getCachedPolicy } from './policyCache';
+import { threadOfTab, unlockThread } from './supervisor';
 
-const BACKEND = 'http://127.0.0.1:4000';
+export const BACKEND = 'http://127.0.0.1:4000';
 const PAUSE_MS = 10 * 60_000;
 const ALERT_GAP_MS = 60_000;
 
 export const classifyMsgSchema = z.object({ urls: z.array(z.string().max(12_000_000)).min(1).max(8) });
-export const pinMsgSchema = z.object({ pin: z.string().regex(/^\d{4}$/), scope: z.enum(['item', 'pause']) });
+export const pinMsgSchema = z.object({ pin: z.string().regex(/^\d{4}$/), scope: z.enum(['item', 'pause', 'unlock']) });
+export type PinKind = 'blur' | 'chat';
+const SCOPES: Record<PinKind, readonly string[]> = { blur: ['item', 'pause'], chat: ['unlock'] };
 const resultsSchema = z.object({
   results: z.array(z.union([
     z.object({ scores: z.record(z.string(), z.number()), ms: z.number() }),
@@ -65,7 +68,8 @@ export async function onClassify(urls: string[], sender: chrome.runtime.MessageS
 
 // The PIN dialog is its own extension window (not an iframe the page could cover or restyle). Each open window
 // remembers the page tab that asked for it; storage.session survives the SW going to sleep.
-type PinTargets = Record<string, { tabId: number; host: string }>; // windowId → the page tab and the host the parent saw
+// windowId → the page tab, the host the parent saw, what the PIN is for, and (chat) the conversation it unlocks
+type PinTargets = Record<string, { tabId: number; host: string; kind?: PinKind; thread?: string }>;
 const pinTargets = async () => ((await chrome.storage.session.get('pinTargets')).pinTargets as PinTargets | undefined) ?? {};
 const setPinTargets = (t: PinTargets) => chrome.storage.session.set({ pinTargets: t });
 
@@ -73,15 +77,15 @@ export const fromPinPage = (s: chrome.runtime.MessageSender) =>
   s.id === chrome.runtime.id && s.tab?.windowId !== undefined && (s.url ?? '').startsWith(chrome.runtime.getURL('pin.html'));
 
 /** Opens the Parent PIN window for the tab whose page asked; that tab's earlier PIN window (only that one) is cancelled. */
-export async function onOpenPin(sender: chrome.runtime.MessageSender): Promise<void> {
+export async function onOpenPin(sender: chrome.runtime.MessageSender, kind: PinKind = 'blur'): Promise<void> {
   const tabId = sender.tab?.id;
   const host = hostOf(sender.tab?.url);
   if (tabId === undefined || !host) return;
   for (const [w, t] of Object.entries(await pinTargets())) if (t.tabId === tabId) await chrome.windows.remove(Number(w)).catch(() => {});
   const w = await chrome.windows.create({
-    url: `${chrome.runtime.getURL('pin.html')}#host=${encodeURIComponent(host)}`, type: 'popup', width: 420, height: 700, focused: true,
+    url: `${chrome.runtime.getURL('pin.html')}#host=${encodeURIComponent(host)}&for=${kind}`, type: 'popup', width: 420, height: 700, focused: true,
   });
-  if (w?.id !== undefined) await setPinTargets({ ...(await pinTargets()), [w.id]: { tabId, host } });
+  if (w?.id !== undefined) await setPinTargets({ ...(await pinTargets()), [w.id]: { tabId, host, kind, ...(kind === 'chat' ? { thread: threadOfTab(sender.url) } : {}) } });
 }
 
 /** The page tab navigated away or closed: its PIN window no longer matches what the parent saw, so cancel it. */
@@ -98,7 +102,7 @@ export async function onPinWindowClosed(windowId: number): Promise<void> {
   if (!target) return;
   delete t[windowId];
   await setPinTargets(t);
-  await pinDone(target.tabId, { ok: false });
+  await pinDone(target.tabId, { ok: false, kind: target.kind ?? 'blur' });
 }
 
 export type PinReply = { ok: true } | { attemptsLeft: number } | { lockedUntil: string } | { offline: true };
@@ -108,6 +112,8 @@ export async function onPinOverride(m: z.infer<typeof pinMsgSchema>, sender: chr
   const target = (await pinTargets())[String(sender.tab?.windowId)];
   if (!target) return null;
   const { tabId, host } = target;
+  const kind = target.kind ?? 'blur';
+  if (!SCOPES[kind].includes(m.scope)) return null; // a chat PIN window can't pause the image shield, and back
   // The tab must still show the site the parent was asked about (it may have navigated while the window was open).
   if (hostOf((await chrome.tabs.get(tabId).catch(() => undefined))?.url) !== host) {
     void chrome.windows.remove(sender.tab!.windowId).catch(() => {});
@@ -128,20 +134,21 @@ export async function onPinOverride(m: z.infer<typeof pinMsgSchema>, sender: chr
     const { blurPause } = await chrome.storage.session.get('blurPause');
     await chrome.storage.session.set({ blurPause: { ...(blurPause as Record<string, number> | undefined), [host]: Date.now() + PAUSE_MS } });
   }
+  if (m.scope === 'unlock' && target.thread) await unlockThread(target.thread);
   void queue({
     severity: 'info', source: 'pin', site: host,
-    title: m.scope === 'pause' ? 'Image shield paused 10 min' : 'Hidden image shown',
+    title: m.scope === 'unlock' ? 'Chatbot thread unlocked' : m.scope === 'pause' ? 'Image shield paused 10 min' : 'Hidden image shown',
     detail: `Parent PIN override on ${host}`,
   });
   const t = await pinTargets();
   delete t[String(sender.tab!.windowId)];
   await setPinTargets(t); // before closing, so the close isn't read as a cancel
-  await pinDone(tabId, { ok: true, scope: m.scope });
+  await pinDone(tabId, { ok: true, scope: m.scope, kind });
   void chrome.windows.remove(sender.tab!.windowId).catch(() => {});
   return { ok: true };
 }
 
-function pinDone(tabId: number, r: { ok: boolean; scope?: 'item' | 'pause' }) {
+function pinDone(tabId: number, r: { ok: boolean; kind: PinKind; scope?: 'item' | 'pause' | 'unlock' }) {
   return chrome.tabs.sendMessage(tabId, { type: 'sa:pinDone', ...r }).catch(() => {});
 }
 

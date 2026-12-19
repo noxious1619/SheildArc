@@ -6,6 +6,7 @@ import { classifyMsgSchema, fromPinPage, onClassify, onOpenPin, onPinOverride, o
 import { ensureOffscreen } from './offscreenManager';
 import { checkIn, fromBreathingPage, onSelfHarm } from './selfHarm';
 import { onLookalike } from './lookalike';
+import { lockedVerdict, onSupervise, superviseMsgSchema } from './supervisor';
 import { getCachedPolicy, onServerPolicy } from './policyCache';
 import { resetLocal, status, tick, type UsageCtx } from './usage';
 
@@ -123,6 +124,16 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
       void onPinOverride(r.data, sender, (a) => queueAlert(a, transport)).then(respond);
       return true;
     }
+    case 'sa:supervise': {
+      const r = superviseMsgSchema.safeParse(m);
+      if (!r.success || sender.id !== chrome.runtime.id || !sender.tab || sender.frameId !== 0) { respond(null); return; }
+      void onSupervise(r.data.messages, sender, (a) => queueAlert(a, transport)).then(respond);
+      return true;
+    }
+    case 'sa:supState':
+      if (sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
+      void lockedVerdict(sender).then((verdict) => respond({ verdict }));
+      return true;
     case 'sa:lookalike':
       if (sender.id !== chrome.runtime.id || !sender.tab) { respond(null); return; }
       void onLookalike(m.form === true, sender, (a) => queueAlert(a, transport)).then(respond);
@@ -137,7 +148,7 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
       void checkIn((a) => queueAlert(a, transport)).then(() => transport.connected()).then((connected) => respond({ connected }));
       return true;
     case 'sa:openPin':
-      if (sender.id === chrome.runtime.id && sender.tab) void onOpenPin(sender);
+      if (sender.id === chrome.runtime.id && sender.tab) void onOpenPin(sender, m.kind === 'chat' ? 'chat' : 'blur');
       return;
     case 'sa:pinCancel':
       if (fromPinPage(sender)) void chrome.windows.remove(sender.tab!.windowId).catch(() => {}); // onRemoved sends the cancel
