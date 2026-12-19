@@ -1,0 +1,16 @@
+@import "tailwindcss";
+
+/* Brand tokens (Tailwind 4 is CSS-first: there is no tailwind.config). */
+@theme {
+  --color-primary: #1a75ff;
+  --color-navy: #163a7a;
+  --color-sky: #96c2ff;
+  --color-ink: #141619;
+  --color-canvas: #eef2f8;
+  /* Mono for hashes, domains and ms: a system stack, nothing to download. */
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+@theme inline {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+}

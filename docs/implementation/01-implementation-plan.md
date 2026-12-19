@@ -848,9 +848,17 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - `ws.ts`: a `useShieldSocket()` hook → `{ policy, state, alerts, requests, connected }`. It reconnects with backoff and sends `hello {client: 'dashboard'}`.
 - The token lives in `sessionStorage`. Any 401 → redirect to `/unlock`.
 - The fonts load with `next/font/local`. Tailwind 4 is CSS-first: the brand tokens go in an `@theme` block in `app/globals.css` (no `tailwind.config.js`).
-- [ ] **Step 1: Failing tests:** `patchPolicy sends a bearer token`; `401 triggers onUnauthorized`.
-- [ ] **Steps 2–4:** FAIL → implement → PASS. Task 1.6 is on `main` before 5.1 starts (14 Dec), so it runs against the real backend; no mocks.
-- [ ] **Step 5:** Commit: `feat(dashboard): shell, tokens, typed API and socket`.
+- [x] **Step 1: Failing tests:** `patchPolicy sends a bearer token`; `401 triggers onUnauthorized`.
+- [x] **Steps 2–4:** FAIL → implement → PASS. Task 1.6 is on `main` before 5.1 starts (14 Dec), so it runs against the real backend; no mocks.
+- [x] **Step 5:** Commit: `feat(dashboard): shell, tokens, typed API and socket`.
+
+**Added while building (Task 5.1):**
+- `lib/ws.ts` is `lib/ws.tsx` (a React context provider: one shared socket). The pure message logic is in `lib/socketState.ts`; `lib/api.ts` is a factory (`createApi`, injectable `fetch`) with the app's instance in `lib/client.ts`; `lib/token.ts` (sessionStorage, an expired token counts as none); `lib/config.ts` (`API_BASE` is loopback-only).
+- Every call returns a value and never throws (`{ ok: false, status: 0, error: 'offline' }` when the backend is down). A 401 on a protected route, or no token at all, calls `onUnauthorized` (clear the token, go to `/unlock`); a wrong PIN does not.
+- On connect the socket also loads alerts and pending requests over REST, because the hub only sends `policy` and `system` on hello. The shell shows `policy v{n}` next to the connection chip so the live socket is visible.
+- Steps 2–4: the unit tests stub `fetch` (the "no mocks" note is replaced by the smoke run against the real backend, see the PR).
+- `NEXT_TELEMETRY_DISABLED=1` is in the `dev`, `build` and `start` scripts, and `agentRules: false` stops `next dev` writing an `AGENTS.md`. Fonts: Plus Jakarta Sans variable `.woff2` (Latin) plus its OFL licence in `public/fonts`, loaded with `next/font/local`.
+- `npm run check:offline` on a real build flags three fake hosts from bundled library code (`https://a`, `https://x`: core-js URL feature tests; `http://n`: a placeholder base in Next's navigation hook). Never fetched. The allowlist is Lane A's script, so this is reported, not edited.
 
 ### Task 5.2: PIN unlock and preset selector
 
