@@ -1,8 +1,8 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { afterEach, expect, test, vi } from 'vitest';
 import { z } from 'zod';
 import { openDb } from '../src/db';
+import { fetchablePort } from './fetchablePort';
 
 // The module reads LLM_BASE_URL / LLM_MODEL once at load, so every test loads a fresh copy
 // pointed at its own stub server. No real Ollama is involved.
@@ -39,8 +39,8 @@ async function setup(reply: (res: ServerResponse, n: number, seen: Seen[]) => vo
     });
   });
   servers.push(server);
-  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
-  const port = (server.address() as AddressInfo).port;
+  const port = await fetchablePort();
+  await new Promise<void>((r) => server.listen(port, '127.0.0.1', r));
   process.env.LLM_BASE_URL = baseUrl ? baseUrl(port) : `http://127.0.0.1:${port}/v1`;
   process.env.LLM_MODEL = MODEL;
   vi.resetModules();
