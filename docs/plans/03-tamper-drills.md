@@ -19,13 +19,13 @@ and with Dev Mode off. So after an extension removal the alert lands **25–40 s
 
 | Drill | Steps | Expected | Result |
 |---|---|---|---|
-| **A. Extension removed** | Locked. Right-click the ShieldArc toolbar icon → "Remove from Chrome" (`chrome://extensions` itself is blocked). Start a stopwatch. | "Extension Tampered" `critical` on the dashboard within 40 s (judge mode 25 s), and a ledger entry. Verify Chain still passes. | [ ] |
+| **A. Extension removed** | Locked. Right-click the ShieldArc toolbar icon → "Remove from Chrome" (`chrome://extensions` itself is blocked). Start a stopwatch. | "Extension Tampered" `critical` on the dashboard within 40 s (judge mode 25 s), and a ledger entry. Verify Chain still passes. | PASS, `critical` "Extension Tampered" (Lokesh, 21 Dec; time not in the report) |
 | **B. Chrome closed normally** | Extension loaded again. Close every Chrome window and wait until no `chrome.exe` is left (Task Manager), then 60 s. | No alert (`chromeRunning: false`). Starting Chrome again: no alert either. | [ ] |
 | **C. Laptop sleeps 1 min** | Chrome open. Start → Sleep, wait 1 min, wake. | No alert: the heartbeat resumes within about 10 s of waking. If one fires, write down the times and raise the threshold in a follow-up PR. | [ ] |
 | **D. Dev Mode on** | Dashboard → Dev Mode on. Remove the extension, wait 60 s. Then Dev Mode off. | No alert while Dev Mode is on. After turning it off, the alert fires within 40 s if the extension is still missing. | [ ] |
 | **E. Policy key deleted by hand** | Admin `regedit` → delete `HKLM\SOFTWARE\Policies\Google\Chrome\URLBlocklist` (no `unlock.ps1`). | "Browser policy removed" `critical` within 15 s; `policyLocked: false`. Run `lock.ps1` again afterwards. | [ ] |
 | **F. Chrome in the background, no windows** | Chrome settings → "Continue running background apps" on. Close every window; `chrome.exe` keeps running. Wait 2 min. | No alert: the offscreen document keeps the heartbeat going. If one fires, the offscreen document isn't surviving; write it down for a fix. | [ ] |
-| **3.1 checks** | After `lock.ps1` and a Chrome restart. | Incognito greyed out, Guest gone, `chrome://extensions` blocked, Edge opens nothing, SafeSearch locked, `policyLocked: true` within 15 s. `unlock.ps1` with the PIN: no tamper alert (graceful pause). | [ ] |
+| **3.1 checks** | After `lock.ps1` and a Chrome restart. | Incognito greyed out, Guest gone, `chrome://extensions` blocked, Edge opens nothing, SafeSearch locked, `policyLocked: true` within 15 s. `unlock.ps1` with the PIN: no tamper alert (graceful pause). | Partly: verify 6/6, Chrome restart with no alert, unlock + graceful pause with no alert (Lokesh, 21 Dec). Each manual check not itemised. |
 
 **Phase 3 gate:** drills A–E pass on the demo laptop.
 

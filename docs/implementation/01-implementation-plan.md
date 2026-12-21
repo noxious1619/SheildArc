@@ -740,14 +740,14 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - `verify.ps1 -Expect Locked|Unlocked` exits 1 on mismatch.
 
 - [x] **Step 1:** Write `verify.ps1` first. Run `verify.ps1 -Expect Unlocked` on a clean machine → exit 0. *(19 Dec, demo laptop, non-admin: exit 0.)*
-- [ ] **Step 2:** Write the two scripts. On the **demo laptop** (admin PowerShell), run `lock.ps1`, then `verify.ps1 -Expect Locked` → exit 0.
+- [x] **Step 2:** Write the two scripts. On the **demo laptop** (admin PowerShell), run `lock.ps1`, then `verify.ps1 -Expect Locked` → exit 0.
 - [ ] **Step 3: Manual checks, after a Chrome restart:**
   - Incognito is greyed out.
   - `chrome://extensions` is blocked.
   - Edge opens nothing.
   - Google SafeSearch is locked.
   - The dashboard state shows `policyLocked: true` within 15 s.
-- [ ] **Step 4:** Run `unlock.ps1`, then `verify.ps1 -Expect Unlocked` → exit 0. Edge works again. No tamper alert fired, because the graceful-pause was active.
+- [x] **Step 4:** Run `unlock.ps1`, then `verify.ps1 -Expect Unlocked` → exit 0. Edge works again. No tamper alert fired, because the graceful-pause was active. *(Steps 2 and 4: Lokesh, 21 Dec: lock → verify 6/6, unlock with the PIN, graceful pause, no alert. [findings/04](../findings/04-final-run-21-dec.md).)*
 - [x] **Step 5:** Commit: `feat(windows): lock, unlock and verify scripts`.
 
 **Changed while building (Task 3.1, 19 Dec), plan check first:**
@@ -765,7 +765,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 **Files:** Create `docs/plans/03-tamper-drills.md`, a checklist with an expected result per drill.
 
-- [ ] **Drill A, extension removed.** Locked, then remove the extension via the Chrome menu (the page is blocked, but the toolbar right-click "Remove from Chrome" still works). Expect "Extension Tampered" `critical` in the dashboard within 35 s (20 s in judge mode), and a ledger entry.
+- [x] **Drill A, extension removed.** *(Lokesh, 21 Dec: "Extension Tampered" `critical` fired.)* Locked, then remove the extension via the Chrome menu (the page is blocked, but the toolbar right-click "Remove from Chrome" still works). Expect "Extension Tampered" `critical` in the dashboard within 35 s (20 s in judge mode), and a ledger entry.
 - [ ] **Drill B, Chrome closed normally.** No alert (`chromeRunning: false`).
 - [ ] **Drill C, laptop sleeps 1 min.** Sleep and wake. Chrome is running and the heartbeat resumes within 10 s, so no alert. If one fires, raise the threshold and document it.
 - [ ] **Drill D, Dev Mode on.** Remove the extension → no alert. Turn Dev Mode off → the alert fires if it's still missing.
@@ -1138,7 +1138,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 - [ ] **Backend killed** (`Ctrl+C`) mid-scenario: blocks, timers, blur and self-harm still work; Supervisor/Rule Bar show "Local AI Engine Offline"; on restart, the queued alerts appear with their original times (Review Focus #1).
 - [x] **Ollama killed:** `aiEngineOnline` goes false within 15 s (the backend pings `/v1/models` every 15 s); the UI chips update; restarting Ollama recovers without restarting the backend. *(19 Dec, real Ollama on Dishant's laptop: false in 4.2–14.8 s, back in about 9 s, same backend PID. It found that "online" came before the model had loaded, so the first call after a restart timed out; fixed, so online now means the model answered. `docs/plans/drills/ollama-restart-watch.mjs`; results in `03-tamper-drills.md`. Re-run it on Lokesh's laptop.)*
-- [ ] **Chrome restarted** while locked: no tamper alert; policy and usage are intact (Review Focus #2).
+- [ ] **Chrome restarted** while locked *(no tamper alert: Lokesh, 21 Dec; policy and usage still to be confirmed)*: no tamper alert; policy and usage are intact (Review Focus #2).
 - [ ] **Wi-Fi off for the whole run:** every scenario passes.
 - [ ] **Clock at 20:59 → 21:01** (change the Windows time): bedtime starts within 1 min.
 - [ ] **Fake backend on :4000** (security review, 12 Dec): today any local process that binds 127.0.0.1:4000 before the backend can push a permissive policy, and the extension accepts it. Before Round 1, at least: the backend signs `policy` messages with a key created at first pairing (the extension stores the public key on first `hello`, TOFU) and the extension rejects unsigned or wrongly-signed policies. Lanes A and B together, contract PR first. If cut, list it as a known limit in the pitch Q&A.
@@ -1198,8 +1198,8 @@ The real-machine boxes above stay open for the guided session.
 
 **Files:** Modify `README.md`
 
-- [ ] Sections: one-paragraph pitch; a 60-second "What judges should look at" with screenshots; architecture diagram (Mermaid); **Setup** (Node, Ollama + `ollama pull`, `OLLAMA_KEEP_ALIVE=-1`, `npm i`, `npm run dev` (copies vendor assets), load unpacked, optional `lock.ps1` as admin); demo PIN; how each judging criterion is met (map from findings/02, including the **Scalability** answer: per-family zero server cost, multi-child profiles, the school-fleet version through the same policies); known limits (local build can be removed but is detected; Chrome + Edge only; Windows only; Standard child account); **Credits** (NSFWJS, TensorFlow.js, tesseract.js, exifr, Ollama, Qwen2.5 / Llama 3.2 and their licences, Fastify, Next.js, Tailwind, zod, Plus Jakarta Sans (OFL), sandbox image licences); MIT licence.
-- [ ] Commit: `docs: README for Round 1 judges`.
+- [x] Sections: one-paragraph pitch; a 60-second "What judges should look at" with screenshots; architecture diagram (Mermaid); **Setup** (Node, Ollama + `ollama pull`, `OLLAMA_KEEP_ALIVE=-1`, `npm i`, `npm run dev` (copies vendor assets), load unpacked, optional `lock.ps1` as admin); demo PIN; how each judging criterion is met (map from findings/02, including the **Scalability** answer: per-family zero server cost, multi-child profiles, the school-fleet version through the same policies); known limits (local build can be removed but is detected; Chrome + Edge only; Windows only; Standard child account); **Credits** (NSFWJS, TensorFlow.js, tesseract.js, exifr, Ollama, Qwen2.5 / Llama 3.2 and their licences, Fastify, Next.js, Tailwind, zod, Plus Jakarta Sans (OFL), sandbox image licences); MIT licence.
+- [x] Commit: `docs: README for Round 1 judges`. *(#52, then #58. No screenshots: the walkthrough video (Task 8.2) will show the real build.)*
 
 **Draft written (Lane B, 20 Dec):** `README.md` has the pitch, a 60-second tour, a Mermaid architecture diagram, setup, the demo PIN, measured numbers, how it holds up (including Scalability), known limits, credits with licences and the MIT licence. Open: screenshots of the real build (after the rehearsal), the sandbox photo sources (Lane A), and Lokesh's review. The hackathon is cancelled, so it's written for any reader, not only judges.
 
