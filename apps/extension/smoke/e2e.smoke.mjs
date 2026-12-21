@@ -67,7 +67,10 @@ try {
   const t0 = Date.now();
   const online = await until(async () => (await state())?.extensionOnline, 15000, 200);
   check('backend sees the extension online (heartbeat)', online === true, `${Date.now() - t0} ms after launch`);
-  check('extension caches the backend policy', (await cachedVersion()) === (await policy()).version, `v${await cachedVersion()}`);
+  // Wait for the policy itself: another ShieldArc (say, the developer's own Chrome) can also report "online" to this backend.
+  const want = (await policy()).version;
+  await until(async () => (await cachedVersion()) === want, 10000, 200);
+  check('extension caches the backend policy', (await cachedVersion()) === want, `v${await cachedVersion()}`);
 
   // Parent PIN
   const pin = await api('POST', '/api/auth/pin', { pin: PIN });
