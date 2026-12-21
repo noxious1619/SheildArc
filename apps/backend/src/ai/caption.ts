@@ -4,6 +4,7 @@ import {
 } from '@shieldarc/shared';
 import { chatJson } from '../llm/client';
 import { CAPTION_SYSTEM } from '../llm/prompts';
+import { asData } from '../llm/untrusted';
 
 export type CaptionOutcome =
   | { status: 200; body: CaptionResponse }
@@ -39,7 +40,7 @@ export async function runCaption(input: CaptionRequest, opts: { timeoutMs?: numb
   const { text } = captionRequestSchema.parse(input);
   const hits = findPii(text);
   const r = await chatJson({
-    system: CAPTION_SYSTEM, user: text, schema: captionVerdictJsonSchema, schemaName: 'caption',
+    system: CAPTION_SYSTEM, user: asData('caption', text), schema: captionVerdictJsonSchema, schemaName: 'caption',
     zod: captionVerdictSchema, maxTokens: 300, timeoutMs: opts.timeoutMs,
   });
   if (!r.ok) return FAILURES[r.error];

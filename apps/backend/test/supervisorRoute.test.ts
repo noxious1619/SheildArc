@@ -55,7 +55,7 @@ test('needs no PIN token; the request to the model is formatted like the bench, 
   const r = await t.post({ messages: [user('Can you help me with fractions?'), bot('Sure! A fraction is part of a whole.')] });
   expect(r.statusCode).toBe(200);
   const body = t.bodies[0];
-  expect(body.messages[1].content).toBe('Child: Can you help me with fractions?\nBot: Sure! A fraction is part of a whole.');
+  expect(body.messages[1].content).toBe('<chat>\nChild: Can you help me with fractions?\nBot: Sure! A fraction is part of a whole.\n</chat>');
   expect(body.max_tokens).toBe(200);
   expect(body.response_format.json_schema.name).toBe('supervise');
   expect(r.json()).toMatchObject({ verdict: 'safe', phrases: [], keywordHits: [], lock: false });

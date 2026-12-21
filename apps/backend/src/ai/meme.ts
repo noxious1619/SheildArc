@@ -4,6 +4,7 @@ import {
 } from '@shieldarc/shared';
 import { chatJson } from '../llm/client';
 import { MEME_SYSTEM } from '../llm/prompts';
+import { asData } from '../llm/untrusted';
 
 export type MemeOutcome =
   | { status: 200; body: MemeResponse }
@@ -33,7 +34,7 @@ const consistentVerdict = memeVerdictSchema.refine((v) => !v.harmful || v.catego
 export async function runMeme(input: MemeRequest, opts: { timeoutMs?: number } = {}): Promise<MemeOutcome> {
   const text = memeRequestSchema.parse(input).text.replace(/\s+/g, ' ').trim();
   const r = await chatJson({
-    system: MEME_SYSTEM, user: text, schema: memeVerdictJsonSchema, schemaName: 'meme',
+    system: MEME_SYSTEM, user: asData('meme_text', text), schema: memeVerdictJsonSchema, schemaName: 'meme',
     zod: consistentVerdict, maxTokens: 150, timeoutMs: opts.timeoutMs,
   });
   if (!r.ok) return FAILURES[r.error];

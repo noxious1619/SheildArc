@@ -55,7 +55,7 @@ test('needs no PIN token; sends the OCR text (whitespace collapsed) with the mem
   const t = await setup((res) => completion(res, verdict({ harmful: true, category: 'self_harm', reason: 'Tells the reader others want them gone.' })));
   const r = await t.post({ text: `  everyone would be\nhappier if   you just disappeared ` });
   expect(r.statusCode).toBe(200);
-  expect(t.bodies[0].messages[1].content).toBe(SUBTLE);
+  expect(t.bodies[0].messages[1].content).toBe(`<meme_text>\n${SUBTLE}\n</meme_text>`);
   expect(t.bodies[0].max_tokens).toBe(150);
   expect(t.bodies[0].response_format.json_schema.name).toBe('meme');
   expect(r.json()).toMatchObject({ harmful: true, category: 'self_harm', reason: 'Tells the reader others want them gone.', keywordHits: [] });

@@ -49,7 +49,7 @@ test('needs no PIN token; sends the caption with the caption schema and max_toke
   const t = await setup((res) => completion(res, verdict({ safeRewrite: 'New haircut who dis' })));
   const r = await t.post({ text: 'New haircut who dis' });
   expect(r.statusCode).toBe(200);
-  expect(t.bodies[0].messages[1].content).toBe('New haircut who dis');
+  expect(t.bodies[0].messages[1].content).toBe('<caption>\nNew haircut who dis\n</caption>');
   expect(t.bodies[0].max_tokens).toBe(300);
   expect(t.bodies[0].response_format.json_schema.name).toBe('caption');
   expect(r.json()).toMatchObject({ risky: false, spans: [], safeRewrite: 'New haircut who dis', piiKinds: [] });
