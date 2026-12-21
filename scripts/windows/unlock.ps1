@@ -25,8 +25,9 @@ if ($Root -like 'HKLM:*' -and -not (Test-IsAdmin) -and -not $WhatIfPreference) {
   exit 1
 }
 
-# The PIN goes only to a backend running as this Windows user, or as the signed-in user (D18: the parent's admin
-# account runs this while the backend runs as the child), and then only to node. Anything else never sees the PIN.
+# The PIN goes only to a backend running as this same Windows user. In the D18 setup (the parent's admin account runs
+# this while the backend runs as the child) the child's account controls that process, so the PIN is not sent and
+# the pause is skipped with a clear message. Anything else on the port never sees the PIN either.
 function Test-BackendOwner([string]$Url) {
   $u = [Uri]$Url
   if ($u.Host -ne '127.0.0.1') { throw "the backend address must be 127.0.0.1, not $($u.Host)" }
@@ -37,8 +38,10 @@ function Test-BackendOwner([string]$Url) {
   $console = (Get-CimInstance Win32_ComputerSystem).UserName
   foreach ($c in $conns) {
     $p = Get-Process -Id $c.OwningProcess -IncludeUserName
-    if (-not (Test-BackendOwnerAllowed $p.UserName $p.ProcessName $me $console)) {
-      throw "port $($u.Port) belongs to $($p.ProcessName) running as $($p.UserName), not the backend (expected node as $me or $console)"
+    switch (Get-BackendOwnerKind $p.UserName $me $console) {
+      'me' { }
+      'session' { throw "the backend runs as the signed-in user $($p.UserName), not $me (D18 setup). The PIN is never sent to a process that account controls, so the graceful pause is skipped" }
+      default { throw "port $($u.Port) belongs to $($p.ProcessName) running as $($p.UserName), not $me" }
     }
   }
 }

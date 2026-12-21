@@ -757,8 +757,8 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 - **Security review fixes (three rounds):**
   - The lock record moved from `C:\ProgramData\ShieldArc\state.json` (Standard users can create folders there, so it could be planted, junctioned or raced) to `HKLM\SOFTWARE\ShieldArc`, which only admins can write.
   - Every entry is still checked against the spec.
-  - `unlock.ps1` sends the PIN only after checking, right before the send, that every listener on `127.0.0.1:4000` runs as the same Windows user, or (D18, added 21 Dec) is `node` running as the signed-in child account.
-- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 15/15 (21 Dec, with the D18 PIN-owner case), including a planted hostile lock record. Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without a lock record.
+  - `unlock.ps1` sends the PIN only after checking, right before the send, that every listener on `127.0.0.1:4000` runs as the same Windows user. In the D18 setup (backend runs as the child) the PIN is never sent: the pause is skipped with a clear message (21 Dec; a challenge-based pause is planned with "Fake backend on :4000").
+- **`selftest.ps1`** runs lock → verify → unlock against a throwaway `HKCU` key (no admin, never HKLM): 15/15 (21 Dec, with the PIN-owner case), including a planted hostile lock record. Covers an admin's existing entry and Incognito value kept and restored, a second lock, `-WhatIf`, and unlock without a lock record.
 - Steps 2–4 (admin run, Chrome restart checks, `policyLocked: true`, unlock with the PIN and graceful pause) are for the guided session on the demo laptop.
 
 ### Task 3.2: Live tamper drills

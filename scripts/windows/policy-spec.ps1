@@ -83,9 +83,10 @@ function Read-State([string]$Key) {
   return $st
 }
 
-# Who may own the backend port before unlock.ps1 sends the PIN: the user running unlock.ps1, or (D18) the signed-in
-# child account the backend runs as, and then only a node process. Any other owner never sees the PIN.
-function Test-BackendOwnerAllowed([string]$Owner, [string]$Process, [string]$Me, [string]$Console) {
-  if ($Owner -and $Owner -eq $Me) { return $true }
-  return [bool]($Owner -and $Console -and $Owner -eq $Console -and $Process -eq 'node')
+# Who owns the backend port, as unlock.ps1 sees it: 'me' (the PIN may be sent), 'session' (D18: the signed-in child
+# account; a process name can't prove it's the real backend, so the PIN is never sent) or 'other'.
+function Get-BackendOwnerKind([string]$Owner, [string]$Me, [string]$Console) {
+  if ($Owner -and $Owner -eq $Me) { return 'me' }
+  if ($Owner -and $Console -and $Owner -eq $Console) { return 'session' }
+  return 'other'
 }

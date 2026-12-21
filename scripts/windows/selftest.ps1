@@ -18,13 +18,12 @@ function Run([string]$Script, [string[]]$More = @()) { & powershell -NoProfile -
 function Val([string]$Key, [string]$Name) { $p = Join-Path $root $Key; if (Test-Path $p) { (Get-Item $p).GetValue($Name, $null) } }
 
 . "$here\policy-spec.ps1"
-Check 'PIN owner: same user (any process), or the signed-in user only as node; never anyone else' (
-  (Test-BackendOwnerAllowed 'PC\Parent' 'node' 'PC\Parent' 'PC\Kid') -and
-  (Test-BackendOwnerAllowed 'PC\Kid' 'node' 'PC\Parent' 'pc\kid') -and
-  -not (Test-BackendOwnerAllowed 'PC\Kid' 'evil' 'PC\Parent' 'PC\Kid') -and
-  -not (Test-BackendOwnerAllowed 'PC\Other' 'node' 'PC\Parent' 'PC\Kid') -and
-  -not (Test-BackendOwnerAllowed 'PC\Kid' 'node' 'PC\Parent' '') -and
-  -not (Test-BackendOwnerAllowed '' 'node' 'PC\Parent' ''))
+Check 'PIN owner: only the same user gets the PIN; the D18 child session and anyone else never do' (
+  (Get-BackendOwnerKind 'PC\Parent' 'PC\Parent' 'PC\Kid') -eq 'me' -and
+  (Get-BackendOwnerKind 'PC\Kid' 'PC\Parent' 'pc\kid') -eq 'session' -and
+  (Get-BackendOwnerKind 'PC\Other' 'PC\Parent' 'PC\Kid') -eq 'other' -and
+  (Get-BackendOwnerKind 'PC\Kid' 'PC\Parent' '') -eq 'other' -and
+  (Get-BackendOwnerKind '' 'PC\Parent' '') -eq 'other')
 
 Remove-Item 'HKCU:\Software\ShieldArcSelfTest' -Recurse -ErrorAction SilentlyContinue
 try {
