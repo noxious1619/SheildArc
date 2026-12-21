@@ -52,6 +52,34 @@ CREATE TABLE IF NOT EXISTS pin (
   failed       INTEGER NOT NULL DEFAULT 0,
   locked_until TEXT
 );
+CREATE TABLE IF NOT EXISTS arcade_profile (
+  id                INTEGER PRIMARY KEY CHECK (id = 1),
+  shield_coins      INTEGER NOT NULL DEFAULT 0,
+  literacy_score    INTEGER NOT NULL DEFAULT 0,
+  current_streak    INTEGER NOT NULL DEFAULT 0,
+  last_played_date  TEXT,
+  last_game_id      TEXT,
+  unlocked_vehicles TEXT NOT NULL DEFAULT '["street-racer"]',
+  equipped_vehicle  TEXT NOT NULL DEFAULT 'street-racer',
+  badges            TEXT NOT NULL DEFAULT '[]',
+  updated_at        TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS arcade_runs (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id       TEXT NOT NULL UNIQUE,
+  game_id      TEXT NOT NULL,
+  difficulty   TEXT NOT NULL DEFAULT 'easy',
+  score        INTEGER NOT NULL,
+  accuracy_pct INTEGER NOT NULL,
+  coins_earned INTEGER NOT NULL,
+  detail       TEXT NOT NULL,
+  created_at   TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS arcade_game_state (
+  game_id    TEXT PRIMARY KEY,
+  state      TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `;
 
 /** Opens (and migrates) the database. Pass ':memory:' in tests. */

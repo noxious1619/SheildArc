@@ -99,7 +99,7 @@ export async function resetDemo(
   tx(db, () => {
     const cur = getPolicy(db);
     writePolicy(db, { ...clonePreset('kid'), version: cur.version + 1, updatedAt });
-    for (const t of ['alerts', 'usage', 'permissions']) db.exec(`DELETE FROM ${t}`);
+    for (const t of ['alerts', 'usage', 'permissions', 'arcade_runs', 'arcade_profile', 'arcade_game_state']) db.exec(`DELETE FROM ${t}`);
     appendLedger(db, { kind: 'system', summary: 'Demo reset' });
   });
   try {

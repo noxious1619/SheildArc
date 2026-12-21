@@ -2,6 +2,7 @@ import { dateKey, dateKeySchema } from '@shieldarc/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { addAlert } from '../alertsStore';
+import { getArcadeSnapshot } from '../arcadeStore';
 import { getState, resetDemo, setDevMode, setGracefulPause, setJudgeDemo } from '../system';
 import { listUsage } from '../usageStore';
 import type { Ctx } from './context';
@@ -38,6 +39,7 @@ export function systemRoutes(app: FastifyInstance, { db, hub, auth, now, warmUp 
     hub.broadcast({ type: 'demoReset', at: new Date(now()).toISOString() });
     hub.broadcastPolicy();
     hub.broadcastSystem();
+    hub.broadcast({ type: 'arcade', ...getArcadeSnapshot(db, now()) });
     // Not awaited: the reset's `ms` must not include loading the model. `system` goes out again when it settles.
     warmUp?.().then(() => hub.broadcastSystem(), () => {});
     return result;

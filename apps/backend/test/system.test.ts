@@ -7,6 +7,7 @@ import { openDb } from '../src/db';
 import { countEgress, getEgressCount, installEgressCounter, resetEgressForTests } from '../src/egress';
 import { exportLedger, verifyLedger } from '../src/ledger';
 import { createRequest, listRequests } from '../src/permissions';
+import { recordTrustTrapResult } from '../src/arcadeStore';
 import { applyPreset, getPolicy } from '../src/policyStore';
 import { seed } from '../src/seed';
 import { getMonitorInput, getState, initSystem, resetDemo, setAiEngineOnline, setDevMode, setGracefulPause, setJudgeDemo } from '../src/system';
@@ -44,6 +45,14 @@ test('resetDemo restores kid preset, clears alerts, keeps ledger valid, < 2000 m
   expect(exportLedger(db)).toHaveLength(ledgerBefore + 1);
   expect(exportLedger(db).at(-1)).toMatchObject({ kind: 'system', summary: 'Demo reset' });
   expect(verifyLedger(db).ok).toBe(true);
+});
+
+test('resetDemo empties the three arcade tables', async () => {
+  const r = recordTrustTrapResult(db, { runId: 'run-reset-1', chatId: 'zap', attempts: [['verify'], ['block'], ['block'], ['block']] }, NOW);
+  expect(r.report.smartChoices).toBe(4);
+  expect([count('arcade_runs'), count('arcade_profile'), count('arcade_game_state')]).toEqual([1, 1, 1]);
+  await resetDemo(db);
+  expect([count('arcade_runs'), count('arcade_profile'), count('arcade_game_state')]).toEqual([0, 0, 0]);
 });
 
 test('policy versions keep rising across a reset', async () => {
