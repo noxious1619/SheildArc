@@ -159,6 +159,9 @@ check('usage sent as running total', seen.usage?.domain === 'social-feed.localho
 const feed2 = await ctx.newPage();
 await feed2.goto('http://social-feed.localhost:4000/', { waitUntil: 'commit' }).catch(() => {});
 check('new navigation hits the timeup redirect', feed2.url().includes('why=timeup'), feed2.url());
+await feed2.waitForFunction(() => document.getElementById('leftChip')?.textContent?.includes('left'), null, { timeout: 3000 }).catch(() => {});
+const card = await feed2.evaluate(() => [document.getElementById('usedMin')?.textContent, document.getElementById('leftChip')?.textContent]);
+check('time-up card agrees with the block in judge mode (30m used of 30m, 0m left, marked demo)', card[1] === '0m left · demo' && card[0] === '30m', card.join(' · '));
 await feed2.close();
 await feed.bringToFront();
 await sleep(500);

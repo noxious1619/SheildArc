@@ -71,7 +71,9 @@ const fromBlockPage = (s: chrome.runtime.MessageSender) =>
 chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unknown>, sender, respond) => {
   if ((m?.type === 'sa:server' || m?.type === 'sa:status') && !fromOffscreen(sender)) return;
   if (m?.type === 'sa:ask' && !fromBlockPage(sender)) { respond({ sent: false }); return; }
-  if ((m?.type === 'sa:tick' || m?.type === 'sa:timerStatus') && hostOf(sender.url) !== m.host) { respond(null); return; }
+  if (m?.type === 'sa:tick' && hostOf(sender.url) !== m.host) { respond(null); return; }
+  // Read-only status: a page may ask about its own host, and our block page about the site it blocks.
+  if (m?.type === 'sa:timerStatus' && hostOf(sender.url) !== m.host && !fromBlockPage(sender)) { respond(null); return; }
   switch (m?.type) {
     case 'sa:server': {
       // Server messages are handled strictly in arrival order (demoReset must finish before the policy after it).
@@ -111,7 +113,7 @@ chrome.runtime.onMessage.addListener((m: { type?: string } & Record<string, unkn
     case 'sa:timerStatus': {
       const r = tickSchema.pick({ host: true }).safeParse(m);
       if (!r.success) { respond(null); return; }
-      void usageCtx().then((c) => status(r.data.host, new Date(), c)).then(respond);
+      void usageCtx().then(async (c) => ({ ...(await status(r.data.host, new Date(), c)), judge: c.judge })).then(respond); // judge: seconds count as minutes
       return true;
     }
     case 'sa:meme': {
