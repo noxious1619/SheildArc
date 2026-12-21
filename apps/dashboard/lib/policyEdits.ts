@@ -1,5 +1,5 @@
 import {
-  KNOWN_SITES, domainSchema, type Bedtime, type BlockedDomain, type GuardId, type PolicyPatch,
+  KNOWN_SITES, domainSchema, type Bedtime, type BlockedDomain, type GuardId, type PolicyPatch, type SiteTimer,
 } from '@shieldarc/shared';
 
 // Pure list edits. Each one takes the LIVE list and returns a new one in which only the named entry changed,
@@ -58,3 +58,48 @@ export function setBedtimeTime(b: Bedtime, which: 'start' | 'end', value: string
 
 /** A guards patch rebuilt from the live guards: only the named guard changes. */
 export const guardPatch = (live: { guards: Record<GuardId, boolean> }, id: GuardId, on: boolean): PolicyPatch => ({ guards: { ...live.guards, [id]: on } });
+
+// ---- Site timers (Sites & Timers form) ----
+
+export const DAY_SETS = { every: undefined, weekdays: [1, 2, 3, 4, 5], weekends: [0, 6] } as const satisfies Record<string, readonly number[] | undefined>;
+export type DaySet = keyof typeof DAY_SETS;
+const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+export interface TimerResult { timers: SiteTimer[]; domain?: string; error?: string }
+
+/**
+ * Sets a daily limit for one site. Same rule as the Rule Bar's `set_timer` (shared `ruleActions.ts`): the
+ * stricter of two overlapping timers would win, so an every-day timer replaces all of the site's timers, and
+ * a timer for some days narrows the others to the rest of the week (dropping any left with no days).
+ * Invalid input returns the SAME list and an error.
+ */
+export function setTimer(timers: SiteTimer[], input: string, minutes: number, days: DaySet): TimerResult {
+  const parsed = domainSchema.safeParse(input);
+  if (!parsed.success) return { timers, error: 'That is not a website address.' };
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return { timers, domain: parsed.data, error: 'Minutes must be a whole number from 1 to 1440.' };
+  const domain = parsed.data;
+  const set = DAY_SETS[days];
+  const newDays: readonly number[] = set ?? ALL_DAYS;
+  const rest: SiteTimer[] = [];
+  const kept: SiteTimer[] = [];
+  for (const old of timers) {
+    if (old.domain !== domain) { rest.push(old); continue; }
+    const left = (old.days ?? ALL_DAYS).filter((d) => !newDays.includes(d));
+    if (left.length) kept.push({ ...old, days: left });
+  }
+  const timer: SiteTimer = set ? { domain, dailyLimitMin: minutes, days: [...set] } : { domain, dailyLimitMin: minutes };
+  return { timers: [...rest, ...kept, timer], domain };
+}
+
+export const removeTimer = (timers: SiteTimer[], domain: string): SiteTimer[] =>
+  timers.some((t) => t.domain === domain) ? timers.filter((t) => t.domain !== domain) : timers;
+
+export function describeDays(days: readonly number[] | undefined): string {
+  if (!days) return 'Every day';
+  const s = [...new Set(days)].sort((a, b) => a - b);
+  if (s.length === 7) return 'Every day';
+  if (s.join() === '1,2,3,4,5') return 'Weekdays';
+  if (s.join() === '0,6') return 'Weekends';
+  return s.map((d) => DAY_NAMES[d]).join(', ');
+}

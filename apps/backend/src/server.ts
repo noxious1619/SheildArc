@@ -14,6 +14,7 @@ import { createHub } from './hub';
 import { DecisionError } from './permissions';
 import { aiRoutes } from './routes/ai';
 import { alertRoutes } from './routes/alerts';
+import { arcadeRoutes } from './routes/arcade';
 import { authRoutes } from './routes/auth';
 import type { Ctx } from './routes/context';
 import { ledgerRoutes } from './routes/ledger';
@@ -88,7 +89,7 @@ export function buildServer({ db, sandboxDir, now = () => Date.now(), monitor, l
         if (origin !== undefined && !ALLOWED_ORIGINS.includes(origin)) return reply.code(403).send({ error: 'origin not allowed' });
       },
     }, (socket) => hub.add(socket));
-    for (const routes of [aiRoutes, policyRoutes, authRoutes, alertRoutes, ledgerRoutes, permissionRoutes, systemRoutes]) routes(api, ctx);
+    for (const routes of [aiRoutes, policyRoutes, authRoutes, alertRoutes, ledgerRoutes, permissionRoutes, systemRoutes, arcadeRoutes]) routes(api, ctx);
   });
 
   const unsubscribe = onAlertAdded((alert, alertDb) => {

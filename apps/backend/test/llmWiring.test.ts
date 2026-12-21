@@ -58,10 +58,10 @@ test('reset-demo does not wait for the warm-up; `system` is broadcast again when
   expect(((await res.json()) as { ms: number }).ms).toBeLessThan(500);
   expect(elapsed).toBeLessThan(500);
   expect(warmUp).toHaveBeenCalledTimes(2); // started, still pending
-  await vi.waitFor(() => expect(inbox.map((m) => m.type)).toEqual(['demoReset', 'policy', 'system']));
+  await vi.waitFor(() => expect(inbox.map((m) => m.type)).toEqual(['demoReset', 'policy', 'system', 'arcade']));
 
   release(); // the model finishes loading
-  await vi.waitFor(() => expect(inbox.map((m) => m.type)).toEqual(['demoReset', 'policy', 'system', 'system']));
+  await vi.waitFor(() => expect(inbox.map((m) => m.type)).toEqual(['demoReset', 'policy', 'system', 'arcade', 'system']));
 });
 
 test('startup: the warm-up runs after listen, health starts, and both stop cleanly on close', async () => {

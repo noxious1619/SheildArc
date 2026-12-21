@@ -1,7 +1,7 @@
 import {
-  alertSchema, permissionRequestSchema, policyConfigSchema, policyPatchSchema, systemStateSchema,
+  alertSchema, arcadeProfileSchema, arcadeSnapshotSchema, permissionRequestSchema, trustTrapPostResponseSchema, policyConfigSchema, policyPatchSchema, systemStateSchema,
   type AlertInput, type PermissionReason, type PolicyConfig, type PolicyPatch, type PresetId, type Severity, type AlertSource,
-  type RuleBarResult,
+  type RuleBarResult, type TrustTrapResult,
 } from '@shieldarc/shared';
 import { z } from 'zod';
 
@@ -37,29 +37,32 @@ export interface ApiOptions {
   onUnauthorized: () => void;
 }
 
+export const ARCADE_TIMEOUT_MS = 3000;
+
 export function createApi({ baseUrl, fetch: doFetch, onUnauthorized }: ApiOptions) {
-  async function raw(path: string, method: string, body: unknown, token?: string): Promise<{ status: number; json: unknown } | null> {
+  async function raw(path: string, method: string, body: unknown, token?: string, timeoutMs?: number): Promise<{ status: number; json: unknown } | null> {
     try {
       const res = await doFetch(`${baseUrl}${path}`, {
         method,
         headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
       });
       return { status: res.status, json: await res.json().catch(() => null) };
     } catch {
-      return null; // connection refused: the backend is down
+      return null; // connection refused or timed out: the backend is down
     }
   }
   const errorOf = (json: unknown, status: number) =>
     typeof (json as { error?: unknown } | null)?.error === 'string' ? (json as { error: string }).error : `HTTP ${status}`;
 
   /** `locked`: needs the PIN token. No token (or an expired one) means nothing is sent. */
-  async function call<T>(path: string, o: { method?: string; body?: unknown; token?: string | null; locked?: boolean; schema: z.ZodType<T> }): Promise<Result<T>> {
+  async function call<T>(path: string, o: { method?: string; body?: unknown; token?: string | null; locked?: boolean; timeoutMs?: number; schema: z.ZodType<T> }): Promise<Result<T>> {
     if (o.locked && !o.token) {
       onUnauthorized();
       return { ok: false, status: 401, error: 'not signed in' };
     }
-    const r = await raw(path, o.method ?? 'GET', o.body, o.token ?? undefined);
+    const r = await raw(path, o.method ?? 'GET', o.body, o.token ?? undefined, o.timeoutMs);
     if (!r) return { ok: false, status: 0, error: 'offline' };
     if (r.status < 200 || r.status >= 300) {
       if (r.status === 401 && o.locked) onUnauthorized();
@@ -116,6 +119,12 @@ export function createApi({ baseUrl, fetch: doFetch, onUnauthorized }: ApiOption
     setJudgeDemo: (enabled: boolean, token: string | null) => post('/api/system/judge-demo', { enabled }, token, systemStateSchema),
     resetDemo: (token: string | null) => post('/api/system/reset-demo', {}, token, msSchema),
     getUsage: (dateKey?: string) => call(`/api/usage${query({ dateKey })}`, { schema: usageSchema }),
+
+    // The Safety Arcade (child-facing, no token: spec 03 §5.3). A backend that hangs for 3 s counts as offline.
+    getArcadeSnapshot: () => call('/api/arcade/trust-trap', { timeoutMs: ARCADE_TIMEOUT_MS, schema: arcadeSnapshotSchema }),
+    getArcadeProfile: () => call('/api/arcade/profile', { timeoutMs: ARCADE_TIMEOUT_MS, schema: arcadeProfileSchema }),
+    postTrustTrapResult: (r: TrustTrapResult) =>
+      call('/api/arcade/trust-trap/result', { method: 'POST', body: r, timeoutMs: ARCADE_TIMEOUT_MS, schema: trustTrapPostResponseSchema }),
 
     /** 503 `Local AI Engine Offline`, 504 `timeout` and 502 `invalid` come back as `{ ok: false, status, error }`. Never applies anything. */
     ruleBar: (text: string, token: string | null): Promise<Result<RuleBarProposal>> => post('/api/ai/rule-bar', { text }, token, ruleBarSchema),

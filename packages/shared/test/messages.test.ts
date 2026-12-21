@@ -55,3 +55,11 @@ test('SystemState with sync parses, and syncMs may be null', () => {
   expect(systemStateSchema.safeParse({ ...baseState, sync: { ...sync, syncMs: null } }).success).toBe(true);
   expect(systemStateSchema.safeParse({ ...baseState, sync: { ...sync, syncMs: 1.5 } }).success).toBe(false);
 });
+
+test('arcade message parses with and without trustTrap', async () => {
+  const { emptyArcadeSnapshot } = await import('../src/trustTrap');
+  const snap = emptyArcadeSnapshot('2026-12-21T10:00:00Z');
+  expect(serverMsgSchema.safeParse({ type: 'arcade', profile: snap.profile }).success).toBe(true);
+  expect(serverMsgSchema.safeParse({ type: 'arcade', profile: snap.profile, trustTrap: snap.trustTrap }).success).toBe(true);
+  expect(serverMsgSchema.safeParse({ type: 'arcade', profile: snap.profile, trustTrap: { nope: 1 } }).success).toBe(false);
+});

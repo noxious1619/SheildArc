@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dateKeySchema } from './domains';
 
 // Contract from docs/implementation/02-arcade-implementation-plan.md (decision 08). Easy Mode only for now.
 export const arcadeDifficultySchema = z.enum(['easy', 'hard']);
@@ -11,6 +12,8 @@ export const arcadeProfileSchema = z.object({
   equippedVehicle: z.string(),
   badges: z.array(z.string()),
   updatedAt: z.string(),
+  lastPlayedDateKey: dateKeySchema.optional(),
+  lastGameId: arcadeGameIdSchema.optional(),
 });
 export const gameResultPayloadSchema = z.object({
   gameId: arcadeGameIdSchema,

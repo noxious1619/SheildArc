@@ -56,4 +56,5 @@ export function dnrStatus(sync: SystemState['sync'], policyVersion: number, exte
 export const SITES_LABELS = [
   'Blocked Sites & Timers', 'Sites & Timers › Domains, Bedtime & Daily Limits', 'App & Site Timers', 'Chrome DNR Engine',
   'One-tap add:', 'No timers apply today', 'Extension offline', 'Waiting for Chrome…', 'Local Manifest V3 DNR · zero content uploaded',
+  'All timers', 'No timers set', 'Set timer', 'Every day', 'Weekdays', 'Weekends',
 ];

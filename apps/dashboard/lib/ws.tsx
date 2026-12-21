@@ -26,6 +26,8 @@ export function ShieldSocketProvider({ children }: { children: ReactNode }) {
     const load = async () => {
       const [alerts, requests] = await Promise.all([api.listAlerts({ limit: MAX_ALERTS }), api.listPermissions('pending')]);
       if (!closed && alerts.ok && requests.ok) dispatch({ type: 'loaded', alerts: alerts.data, requests: requests.data });
+      const arcade = await api.getArcadeSnapshot();
+      if (!closed && arcade.ok) dispatch({ type: 'arcadeLoaded', snapshot: arcade.data });
     };
     const open = () => {
       const socket = new WebSocket(WS_URL);
@@ -59,7 +61,7 @@ export function ShieldSocketProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={state}>{children}</Ctx.Provider>;
 }
 
-/** `{ policy, state, alerts, requests, connected }` (and `arcade`), straight from the backend. */
+/** `{ policy, state, alerts, requests, connected }` (and `arcade`, `trustTrap`), straight from the backend. */
 export function useShieldSocket(): SocketState {
   return useContext(Ctx);
 }

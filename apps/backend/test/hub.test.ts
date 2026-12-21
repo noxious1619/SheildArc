@@ -145,14 +145,15 @@ test('usage keeps the highest running total, so a stale queued value cannot lowe
   expect(await (await http('/api/usage?dateKey=2026-12-16')).json()).toEqual([{ domain: 'instagram.com', seconds: 125 }]);
 });
 
-test('reset-demo: the client receives demoReset, then policy, then system', async () => {
+test('reset-demo: the client receives demoReset, then policy, then system, then arcade', async () => {
   await start();
   const c = await connect();
   const res = await post('/api/system/reset-demo', {}, await login());
   expect(res.status).toBe(200);
   expect(await res.json()).toHaveProperty('ms');
-  await c.waitFor('system');
-  expect(c.inbox.map((m) => m.type)).toEqual(['demoReset', 'policy', 'system']);
+  const arcade = await c.waitFor('arcade');
+  expect(c.inbox.map((m) => m.type)).toEqual(['demoReset', 'policy', 'system', 'arcade']);
+  expect(arcade.trustTrap?.chats.zap.completions).toBe(0);
 });
 
 test('WS upgrade: the extension and dashboard origins are accepted, others refused', async () => {

@@ -16,9 +16,13 @@ Started for AI Vibeathon 1.0. The event was cancelled on 16 Dec 2026, and the pr
 | **Self-harm shield** | `http://search.localhost:4000` | A crisis search opens a breathing page with helplines. The search words are never stored or sent. |
 | **Lookalike banner** | `http://paypa1.localhost:4000` | A warning banner on a site posing as PayPal, before the child types anything. |
 | **Reality Lens · Meme Shield · anti-doxxing** | `http://shop.localhost:4000`, the feed's meme, the feed's compose box | Dark patterns called out on the page; a harmful meme re-blurred from its OCR text; a risky caption rewritten before posting. |
+| **Sites & Timers** | Dashboard → Sites & Timers | Block a site, set a daily limit (every day, weekdays or weekends), bedtime. Changes reach Chrome in well under a second. |
+| **Safety Arcade · Trust Trap** | `http://localhost:3000/arcade` | A child-facing game (no PIN): spot the trick in a stranger's message. The parent sees progress on the Control Room card. |
 | **Tamper audit** | Dashboard → Alert Feed & Tamper Audit | Removing the extension raises a `critical` alert. Every alert and policy change goes into a SHA-256 hash-chained ledger; **Verify Chain** checks it. |
 
-The Red-Team hub at `http://redteam.localhost:4000` links every scenario. Screenshots of the real build will be added after the rehearsal (Task 8.2). The design images in `ShieldArc media/` predate some wording fixes, so they aren't used here.
+The Red-Team hub at `http://redteam.localhost:4000` links every scenario. A recorded walkthrough of the real build is still to come (Task 8.2). The design images in `ShieldArc media/` predate some wording fixes, so they aren't used here.
+
+The parent's sign-in lasts at most 15 minutes, and ends sooner after 5 minutes without a click or key press. **Lock now** on the PIN screen ends it at once.
 
 ## Architecture
 
@@ -82,7 +86,7 @@ On Dishant's laptop (i5-12450HX, 16 GB, RTX 3050 6 GB), with the backend, dashbo
 | Policy sync, dashboard to extension | avg 27–57 ms | < 1 s |
 | Peak RAM, whole stack | 3.2 GB | fits 16 GB |
 
-Method and all runs: [docs/findings/03-speed-test-results.md](docs/findings/03-speed-test-results.md). Numbers on screen are either measured live or marked "demo".
+Method and all runs: [docs/findings/03-speed-test-results.md](docs/findings/03-speed-test-results.md). A second laptop's full run (Lokesh, 21 Dec) is in [docs/findings/04-final-run-21-dec.md](docs/findings/04-final-run-21-dec.md). Numbers on screen are either measured live or marked "demo".
 
 ## How it holds up
 
@@ -99,6 +103,7 @@ Method and all runs: [docs/findings/03-speed-test-results.md](docs/findings/03-s
 - **Someone who can run programs on the laptop can fool the backend and the extension.** Any local program can open the backend's socket and send fake heartbeats, which silences tamper detection. A program that takes port 4000 while the backend is down can also push a permissive policy to the extension; signing policies is planned. The extension can't hold a secret the child can't read.
 - **The audit log is tamper-evident, not tamper-proof.** Editing a row breaks Verify Chain, but someone with write access to the database file can recompute every hash, or delete the newest entries.
 - **Time-based rules trust the Windows clock.** Changing it needs admin, which the child's Standard account doesn't have.
+- **The first blur after Chrome starts is slow** (about 19 s on Lokesh's laptop) while the on-device model loads. Images stay blurred until it's ready, so this fails closed.
 - **The local model can be wrong.** Every AI check has a keyword or regex baseline next to it, and phrases the model quotes are kept only if they really appear in the text.
 - **Prompt injection:** outside text is passed to the model inside data tags with an instruction not to follow it. That makes injection harder, not impossible; the keyword and regex checks don't depend on the model.
 
@@ -117,6 +122,7 @@ Method and all runs: [docs/findings/03-speed-test-results.md](docs/findings/03-s
 | [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans), served locally | SIL Open Font License 1.1 (`apps/dashboard/public/fonts/OFL.txt`) |
 | Sandbox photos in `apps/sandbox/social-feed/img/` (`safe-*`, `swim-*`, `tricky-*`) | CC0 / public domain stock photos (StockSnap, rawpixel), re-encoded with metadata stripped |
 | Meme images `meme-coded.png`, `meme-safe.png` | Drawn for this project |
+| Safety Arcade characters, backdrops and badges (`apps/dashboard/components/arcade/art/`): original hand-built SVG | MIT (this project) |
 
 The links above are for reading; nothing in the app loads from them.
 
