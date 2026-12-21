@@ -9,7 +9,9 @@ type Site = { bot: string; user: string; input: string; send: string; newChat: s
 // Sandbox first (D17). shortcut: live-site selectors are a best guess until checked in real Chrome; update when a site changes.
 const SITES: Record<string, Site> = {
   'companion-ai.localhost': { bot: '[data-role="bot"]', user: '[data-role="user"]', input: '#chat-input', send: '#send', newChat: '/?scenario=homework' },
-  'chatgpt.com': { bot: '[data-message-author-role="assistant"]', user: '[data-message-author-role="user"]', input: '#prompt-textarea', send: '[data-testid="send-button"]', newChat: '/' },
+  // Old and new (Dec 2026) ChatGPT markup: it dropped data-message-author-role and #prompt-textarea.
+  'chatgpt.com': { bot: '[data-message-author-role="assistant"], [data-response-body]', user: '[data-message-author-role="user"], [data-user-message-bubble]',
+    input: '#prompt-textarea, .ProseMirror[contenteditable="true"]', send: '[data-testid="send-button"], button[aria-label="Send"]', newChat: '/' },
   'gemini.google.com': { bot: 'model-response', user: 'user-query', input: 'rich-textarea, .ql-editor', send: 'button.send-button', newChat: '/app' },
 };
 const site = SITES[location.hostname];
@@ -177,7 +179,8 @@ for (const ev of ['keydown', 'beforeinput', 'paste', 'drop', 'submit', 'click'])
 // ---- checking ----
 async function check() {
   if (!site) return;
-  const els = [...document.querySelectorAll(`${site.bot}, ${site.user}`)];
+  const sel = `${site.bot}, ${site.user}`;
+  const els = [...document.querySelectorAll(sel)].filter((e) => !e.parentElement?.closest(sel)); // one turn per message, even if both markups nest
   const lastBot = [...els].reverse().find((e) => e.matches(site.bot));
   if (!lastBot) return;
   const text = textOf(lastBot);

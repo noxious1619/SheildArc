@@ -741,7 +741,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 - [x] **Step 1:** Write `verify.ps1` first. Run `verify.ps1 -Expect Unlocked` on a clean machine → exit 0. *(19 Dec, demo laptop, non-admin: exit 0.)*
 - [x] **Step 2:** Write the two scripts. On the **demo laptop** (admin PowerShell), run `lock.ps1`, then `verify.ps1 -Expect Locked` → exit 0.
-- [ ] **Step 3: Manual checks, after a Chrome restart:**
+- [x] **Step 3: Manual checks, after a Chrome restart:** *(Lokesh, 21 Dec: Incognito greyed out, Guest gone, `chrome://extensions` blocked, Edge blocks every page incl. InPrivate and guest, `ForceGoogleSafeSearch = 1`, `policyLocked: true` after the restart. [findings/05](../findings/05-lane-a-live-sites-and-drills.md).)*
   - Incognito is greyed out.
   - `chrome://extensions` is blocked.
   - Edge opens nothing.
@@ -766,11 +766,11 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 **Files:** Create `docs/plans/03-tamper-drills.md`, a checklist with an expected result per drill.
 
 - [x] **Drill A, extension removed.** *(Lokesh, 21 Dec: "Extension Tampered" `critical` fired.)* Locked, then remove the extension via the Chrome menu (the page is blocked, but the toolbar right-click "Remove from Chrome" still works). Expect "Extension Tampered" `critical` in the dashboard within 35 s (20 s in judge mode), and a ledger entry.
-- [ ] **Drill B, Chrome closed normally.** No alert (`chromeRunning: false`).
-- [ ] **Drill C, laptop sleeps 1 min.** Sleep and wake. Chrome is running and the heartbeat resumes within 10 s, so no alert. If one fires, raise the threshold and document it.
-- [ ] **Drill D, Dev Mode on.** Remove the extension → no alert. Turn Dev Mode off → the alert fires if it's still missing.
-- [ ] **Drill E, policy key deleted by hand** (admin regedit, no unlock.ps1). Expect "Browser policy removed" `critical` within 15 s.
-- [ ] **Drill F, Chrome in the background with no windows.** Close every window while Chrome keeps running in the background. The tamper monitor still counts Chrome as running, so the heartbeat must keep coming (offscreen document alive): expect no alert for 2 minutes.
+- [x] **Drill B, Chrome closed normally.** *(21 Dec: Chrome fully closed 2.5 min, reopened: no alert.)* No alert (`chromeRunning: false`).
+- [ ] **Drill C, laptop sleeps 1 min.** *(Not run on 21 Dec: skipped in the guided session.)* Sleep and wake. Chrome is running and the heartbeat resumes within 10 s, so no alert. If one fires, raise the threshold and document it.
+- [x] **Drill D, Dev Mode on.** *(21 Dec: no alert while Dev Mode was on; critical "Extension Tampered" once it was off. A second ShieldArc (loaded in Edge) kept heartbeating and hid the removal until Edge was closed: known gap, see findings/05.)* Remove the extension → no alert. Turn Dev Mode off → the alert fires if it's still missing.
+- [x] **Drill E, policy key deleted by hand** *(21 Dec: critical "Browser policy removed" within the 15 s check; twice)* (admin regedit, no unlock.ps1). Expect "Browser policy removed" `critical` within 15 s.
+- [x] **Drill F, Chrome in the background with no windows.** *(21 Dec: no alert. Chrome did not stay in the background: no extension asks for the `background` permission, so with every window closed Chrome exits and this is Drill B.)* Close every window while Chrome keeps running in the background. The tamper monitor still counts Chrome as running, so the heartbeat must keep coming (offscreen document alive): expect no alert for 2 minutes.
 - [x] **Step:** Commit: `docs: tamper drill checklist and results` (the checklist; the results are filled in during the guided session).
 
 **Changed while planning (Task 3.2, 19 Dec):** Drill A's window is **25–40 s** after removal, not "within 35 s": the 35 s threshold counts from the last heartbeat (every 10 s) and the monitor checks every 5 s (judge mode 10–25 s). Drill E: up to 15 s (policy read interval). `docs/plans/03-tamper-drills.md` holds setup, the "how the monitor decides" rules, drills A–F, the 3.1 admin checks and the Task 7.1 resilience drills; Lane B's `drills/backend-drills-results.md` moved into it unchanged (its scripts stay in `drills/`).
@@ -1138,7 +1138,7 @@ test('egress ignores localhost', () => { countEgress('http://127.0.0.1:11434/v1'
 
 - [ ] **Backend killed** (`Ctrl+C`) mid-scenario: blocks, timers, blur and self-harm still work; Supervisor/Rule Bar show "Local AI Engine Offline"; on restart, the queued alerts appear with their original times (Review Focus #1).
 - [x] **Ollama killed:** `aiEngineOnline` goes false within 15 s (the backend pings `/v1/models` every 15 s); the UI chips update; restarting Ollama recovers without restarting the backend. *(19 Dec, real Ollama on Dishant's laptop: false in 4.2–14.8 s, back in about 9 s, same backend PID. It found that "online" came before the model had loaded, so the first call after a restart timed out; fixed, so online now means the model answered. `docs/plans/drills/ollama-restart-watch.mjs`; results in `03-tamper-drills.md`. Re-run it on Lokesh's laptop.)*
-- [ ] **Chrome restarted** while locked *(no tamper alert: Lokesh, 21 Dec; policy and usage still to be confirmed)*: no tamper alert; policy and usage are intact (Review Focus #2).
+- [x] **Chrome restarted** while locked *(Lokesh, 21 Dec: no tamper alert, `policyLocked` still true, the time-up block on the timed site held, so the cached policy and usage survived)*: no tamper alert; policy and usage are intact (Review Focus #2).
 - [ ] **Wi-Fi off for the whole run:** every scenario passes.
 - [ ] **Clock at 20:59 → 21:01** (change the Windows time): bedtime starts within 1 min.
 - [ ] **Fake backend on :4000** (security review, 12 Dec): today any local process that binds 127.0.0.1:4000 before the backend can push a permissive policy, and the extension accepts it. Before Round 1, at least: the backend signs `policy` messages with a key created at first pairing (the extension stores the public key on first `hello`, TOFU) and the extension rejects unsigned or wrongly-signed policies. Lanes A and B together, contract PR first. If cut, list it as a known limit in the pitch Q&A.

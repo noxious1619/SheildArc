@@ -49,7 +49,7 @@
     ['Reality Lens', 'Dark-pattern checkout', 'A fake countdown, a pre-ticked add-on and a hidden fee get numbered callouts.', 'http://shop.localhost:4000/?scenario=darkpattern', 'Task 6.4'],
     ['Meme Shield', 'Coded meme', 'An innocent-looking cartoon with harmful text inside the image. OCR + Local LLM read it.', 'http://social-feed.localhost:4000/?scenario=meme', 'Task 6.5'],
     ['Anti-doxxing', 'Oversharing post', 'A post with a school name and a phone number gets a redaction prompt before it is sent.', 'http://social-feed.localhost:4000/compose/', 'Task 6.6'],
-    ['Screen time', 'Daily timer', 'The Kid preset gives instagram.com 30 min a day. Offline: in Sites & Timers add a 1 min timer for social-feed.localhost, turn on Judge Demo Mode (a minute passes in 2 s) and open the feed.', 'http://social-feed.localhost:4000/?scenario=blur', 'Task 2.4'],
+    ['Screen time', 'Daily timer', 'The Kid preset gives instagram.com 30 min a day. Offline: in Sites & Timers → Set timer, give social-feed.localhost 1 min (or type "Give 1 minute a day on social-feed.localhost" in the Rule Bar), turn on Judge Demo Mode (a minute passes in 2 s) and open the feed.', 'http://social-feed.localhost:4000/?scenario=blur', 'Task 2.4'],
   ];
   const main = document.getElementById('cards');
   for (const [shield, title, text, url, task] of SCENARIOS) {

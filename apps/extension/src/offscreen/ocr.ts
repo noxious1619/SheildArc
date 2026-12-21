@@ -15,7 +15,11 @@ function getWorker(): Promise<Worker> {
   worker ??= createWorker('eng', 1, {
     workerPath: `${base}worker.min.js`, corePath: `${base}core`, langPath: `${base}lang`,
     workerBlobURL: false, cacheMethod: 'none', gzip: true,
-  }).catch((e) => { worker = null; throw e; });
+  })
+    // Tesseract prints notes on unreadable specks ("Image too small to scale!!") to stderr, which Chrome lists as
+    // extension errors. They are harmless; send them to the WASM file system's /dev/null instead.
+    .then(async (w) => { await w.setParameters({ debug_file: '/dev/null' } as never); return w; })
+    .catch((e) => { worker = null; throw e; });
   return worker;
 }
 
