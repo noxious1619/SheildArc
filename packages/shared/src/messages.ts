@@ -3,6 +3,7 @@ import { alertInputSchema, alertSchema } from './alerts';
 import { arcadeProfileSchema } from './arcade';
 import { dateKeySchema, domainSchema } from './domains';
 import { policyConfigSchema } from './policy';
+import { trustTrapStateSchema } from './trustTrap';
 
 export const permissionReasonSchema = z.enum(['homework', 'ten_mins', 'finish_message', 'arcade']);
 export const permissionRequestSchema = z.object({
@@ -33,7 +34,7 @@ export const serverMsgSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('permissionRequest'), request: permissionRequestSchema }),
   z.object({ type: z.literal('permissionDecision'), id: z.string(), approved: z.boolean(), extraMin: z.number().int().min(0).max(240), domain: domainSchema }),
   z.object({ type: z.literal('system'), state: systemStateSchema }),
-  z.object({ type: z.literal('arcade'), profile: arcadeProfileSchema }),
+  z.object({ type: z.literal('arcade'), profile: arcadeProfileSchema, trustTrap: trustTrapStateSchema.optional() }),
   // Demo reset: the extension clears its local usage and alert queue and accepts the next policy whatever its version.
   z.object({ type: z.literal('demoReset'), at: z.string() }),
 ]);
