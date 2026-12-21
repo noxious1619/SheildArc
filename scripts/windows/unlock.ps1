@@ -25,8 +25,8 @@ if ($Root -like 'HKLM:*' -and -not (Test-IsAdmin) -and -not $WhatIfPreference) {
   exit 1
 }
 
-# The PIN goes only to a backend running as this same Windows user. Anything else listening on the port (say, a
-# program the child started while the backend was down) runs as another user and never sees the PIN.
+# The PIN goes only to a backend running as this Windows user, or as the signed-in user (D18: the parent's admin
+# account runs this while the backend runs as the child), and then only to node. Anything else never sees the PIN.
 function Test-BackendOwner([string]$Url) {
   $u = [Uri]$Url
   if ($u.Host -ne '127.0.0.1') { throw "the backend address must be 127.0.0.1, not $($u.Host)" }
@@ -34,9 +34,12 @@ function Test-BackendOwner([string]$Url) {
   $conns = @(Get-NetTCPConnection -LocalPort $u.Port -State Listen -ErrorAction SilentlyContinue)
   if (-not $conns.Count) { throw "nothing is listening on port $($u.Port)" }
   $me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+  $console = (Get-CimInstance Win32_ComputerSystem).UserName
   foreach ($c in $conns) {
     $p = Get-Process -Id $c.OwningProcess -IncludeUserName
-    if ($p.UserName -ne $me) { throw "port $($u.Port) belongs to $($p.ProcessName) running as $($p.UserName), not $me" }
+    if (-not (Test-BackendOwnerAllowed $p.UserName $p.ProcessName $me $console)) {
+      throw "port $($u.Port) belongs to $($p.ProcessName) running as $($p.UserName), not the backend (expected node as $me or $console)"
+    }
   }
 }
 

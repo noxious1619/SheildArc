@@ -17,6 +17,15 @@ function Verify([string]$Expect) { & powershell -NoProfile -ExecutionPolicy Bypa
 function Run([string]$Script, [string[]]$More = @()) { & powershell -NoProfile -ExecutionPolicy Bypass -File "$here\$Script" -Root $root -StateKey $state @More *> $null; return $LASTEXITCODE }
 function Val([string]$Key, [string]$Name) { $p = Join-Path $root $Key; if (Test-Path $p) { (Get-Item $p).GetValue($Name, $null) } }
 
+. "$here\policy-spec.ps1"
+Check 'PIN owner: same user (any process), or the signed-in user only as node; never anyone else' (
+  (Test-BackendOwnerAllowed 'PC\Parent' 'node' 'PC\Parent' 'PC\Kid') -and
+  (Test-BackendOwnerAllowed 'PC\Kid' 'node' 'PC\Parent' 'pc\kid') -and
+  -not (Test-BackendOwnerAllowed 'PC\Kid' 'evil' 'PC\Parent' 'PC\Kid') -and
+  -not (Test-BackendOwnerAllowed 'PC\Other' 'node' 'PC\Parent' 'PC\Kid') -and
+  -not (Test-BackendOwnerAllowed 'PC\Kid' 'node' 'PC\Parent' '') -and
+  -not (Test-BackendOwnerAllowed '' 'node' 'PC\Parent' ''))
+
 Remove-Item 'HKCU:\Software\ShieldArcSelfTest' -Recurse -ErrorAction SilentlyContinue
 try {
   # What a family's own admin might already have set
