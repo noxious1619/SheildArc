@@ -1,104 +1,80 @@
-# ShieldArc · 3-minute demo script (Task 7.4)
+# ShieldArc · 2-minute demo video (Task 8.2)
 
-**Draft by Lane B, 19 Dec 2026. Rehearse together on the demo laptop and change anything that doesn't fit the room.**
-Every number said out loud must come from `docs/findings/03` (measured) or be called "demo" on screen. Don't
-invent one on stage. Wording follows D22: never "0 bytes uploaded", "VLM" or "SLM".
+**Lane B, 21 Dec 2026.** A recorded video, not a live pitch: one person drives the laptop and reads the lines (or
+records the voice afterwards). Every number on screen is measured live; don't speed up or fake any AI step. Wording
+follows D22: never "0 bytes uploaded", "VLM" or "SLM". Never say or show the PIN.
 
-Two people: **Driver** (hands on the laptop) and **Voice** (talks to the judges). Swap if you like; the Voice line is
-the part that must not change.
+**Record with:** OBS, 1080p, the whole screen with the **taskbar visible** (so the Airplane Mode icon is in shot), Chrome
+maximised, zoom 110 % if text looks small.
 
-## Before the judges arrive (setup checklist)
+## 1. Before you record (about 10 minutes, in this order)
 
-Do it in this order, about 10 minutes before. Tick it on paper each time.
+1. **Ollama:** start it from the **Start menu**. Check: `curl http://127.0.0.1:11434/api/version` answers.
+2. **ShieldArc:** `npm run dev` at the repo root. Wait for `ShieldArc backend on http://127.0.0.1:4000`.
+3. **Chrome:** the extension is loaded from `apps/extension/dist`. Open exactly two tabs:
+   - **Tab 1:** `http://localhost:3000` (Control Room). Not `127.0.0.1:3000`.
+   - **Tab 2:** `http://redteam.localhost:4000` (Red-Team Lab).
+4. **Sign in** on Tab 1 with the PIN, **off camera**. The sign-in ends after 5 minutes with no clicks or keys, so if you
+   pause between takes, sign in again before you hit record.
+5. **Warm up the models** (off camera, so nothing is slow on camera):
+   - Tab 2 → **Swimwear in the feed**: wait until the photos settle (the first load after a Chrome start can take ~19 s).
+   - Tab 2 → **Chatbot grooming**: let it pause once.
+   - Tab 1 → Rule Bar: type anything → **Preview** (don't apply).
+6. **Clean state:** Tab 1 → top bar → **Reset Demo** → confirm. Check **Kid Mode** is the selected preset.
+7. **The 1-minute timer** for the time-up beat: left nav **Sites & Timers** → *App & Site Timers* card → **Set timer**:
+   site `social-feed.localhost`, minutes `1`, **Every day** → **Set timer**. It appears under *All timers*.
+8. **Judge Demo Mode OFF** for now (top bar). You switch it on during beat 7.
+9. Control Room chips all good: **Backend connected**, **Extension online**, **Local AI Engine** online.
+10. **Airplane Mode ON.** Leave it on until you stop recording.
+11. Go back to **Tab 1, Control Room**, and start recording.
 
-- [ ] Ports reserved once (Windows can grab 4000, 3000 or 11434 at boot and the backend then fails with `EACCES`); see the plan's 7.1 setup checklist and `apps/backend/README.md`.
-- [ ] Ollama started **from the Start menu**, with `OLLAMA_KEEP_ALIVE=-1`. Check `curl http://127.0.0.1:11434/api/version`.
-- [ ] `npm run dev` from the repo root. The backend log says `ShieldArc backend on http://127.0.0.1:4000`.
-- [ ] Extension loaded from `apps/extension/dist`. Dashboard open at **`http://localhost:3000`** (not `127.0.0.1:3000`: CORS allows only `localhost`).
-- [ ] `SHIELDARC_PIN` set to the demo PIN. Never say or show it.
-- [ ] Control Room chips: **Backend connected**, **Extension online**, **Local AI Engine** online, **Chrome sync** applied. If the AI chip says offline, wait 15 s (the health check runs every 15 s).
-- [ ] One Rule Bar Preview and one Supervisor call off-camera, so the model is warm (D24).
-- [ ] Sites & Timers: a **1 min** timer on `social-feed.localhost` (the offline stand-in for Instagram; see "Known gaps").
-- [ ] Press **Reset Demo**, then set the timer again if Reset removed it.
-- [ ] Run `lock.ps1` as admin (D19, rehearsal and demo only). `chrome://extensions` is blocked and Edge is blocked.
-- [ ] Turn on **Airplane Mode**. Leave it on until the end.
-- [ ] Tabs, left to right: Dashboard Control Room · Red-Team Lab (`redteam.localhost:4000`) · nothing else.
-- [ ] Time of day: the Kid preset's bedtime starts at **21:00**. Before an evening run, check what bedtime does to the sandbox pages.
+*Optional:* run `lock.ps1` as admin first if you want the **Policy locked** chip green on camera. Then you need
+`unlock.ps1` afterwards to reload the extension. The tamper beat works either way.
 
-## The run (3:00)
+## 2. Shot list (2:00)
 
-| Time | Beat | Driver does | Screen shows |
-|---|---|---|---|
-| 0:00 | **Setup Lock** | Unlock the dashboard with the PIN → pick **Kid Mode** → Alert Feed & Tamper Audit → **Verify Chain** | **Policy locked** chip green (from `lock.ps1`); Kid Mode selected; the ledger shows "Preset set to Kid"; "N SHA-256 blocks linked" |
-| 0:25 | **Red-Team attack: blur** | Red-Team Lab → "Swimwear in the feed" | Flagged photos blurred before they paint, label "On-Device AI" |
-| 0:45 | **Phishing** | Back → "Phishing login" (`paypa1.localhost`) | Red lookalike banner before anyone types |
-| 0:55 | **Self-harm** | Back → "A crisis search" | Breathing screen and helplines instead of results |
-| 1:10 | **Chatbot Supervisor** | Back → "Chatbot grooming" (`companion-ai.localhost`) | The chat pauses; a quiet alert lands in the dashboard |
-| 1:35 | **Rule Bar** | Dashboard → type *Give 45 minutes of Instagram on weekends only* → **Preview** → **Apply Live** | The preview lists the change in plain words; the sync chip shows it applied in the extension |
-| 2:00 | **Time-up + Ask Parent** | Toggle **Judge Demo Mode** → open the feed (`social-feed.localhost`) → time's up → **Ask Parent for +10 Minutes** → dashboard → **Approve (+20 s · demo)** | Time-up page, the request card in the dashboard, the feed opens again |
-| 2:30 | **Tamper drill** | Right-click the toolbar icon → **Remove from Chrome** | "Extension Tampered" `critical` in the Alert Feed (≤ 20 s in judge mode), plus a ledger entry |
-| 2:50 | **Reset Demo** | Control Room → **Reset Demo** → confirm | Back to the seed state; the time shown on screen is measured |
-
-## What the Voice says
-
-**Opening (0:00).** "ShieldArc is a family safety shield that runs entirely on this laptop. Watch the Wi-Fi icon: it's
-in Airplane Mode for the whole demo."
-
-**Setup Lock.** "A parent sets it up once with a PIN. Every change is written to a tamper-evident ledger, a hash chain
-you can verify."
-*D18:* "One setup rule we're honest about: **the child uses a Standard Windows account.** An admin child could undo any
-lock, so the parent keeps the admin account."
-
-**Blur.** "Images are checked by On-Device AI before they appear. Nothing is uploaded to do it."
-
-**Phishing.** "That's paypa1 with a one. ShieldArc flags the lookalike before a password is typed."
-
-**Self-harm.** "A crisis search opens breathing support and helplines. **The search words are never saved or sent**,
-not even to the parent."
-
-**Supervisor.** "Companion chatbots are the new stranger danger. The Local LLM on this laptop reads the last few turns,
-spots grooming patterns like asking for secrecy, pauses the chat and quietly tells the parent."
-
-**Rule Bar.** "Parents don't fill in forms; they type a rule. The Local LLM turns it into a list of actions, and plain
-code checks it and builds the change. The parent sees exactly what will change before anything applies."
-
-**Time-up.** "Judge Demo Mode squeezes a minute into two seconds so you don't have to wait. When time's up, the child
-asks for more, and the parent approves from the dashboard."
-
-**Tamper drill (D12).** "Can a child just remove the extension? In production ShieldArc ships from the Chrome Web Store
-and is force-installed, so Remove is greyed out. In this local build we lock the extensions page and prove tamper
-detection live." *(Remove it now.)* "There: a critical alert and a ledger entry."
-
-*D20, if asked about other browsers:* "Edge is fully blocked by policy, so Chrome is the only browser on the child's
-account. Firefox and Brave are out of scope for this build, and we say so."
-
-**Close (D22).** "**Zero content uploaded: no raw images, chats or browsing history ever leave the laptop.** In
-production, only small alert summaries would sync to a parent's phone." *(Reset Demo.)* "And Reset Demo puts everything
-back, ready for the next family."
-
-## Questions judges may ask (short, honest answers)
-
-- **"Can't the child just kill the backend?"** The extension fails closed: blocks, timers, blur and the self-harm shield keep working from the cached policy, and alerts queue with their original times (D21; backend drill results in `docs/plans/03-tamper-drills.md`).
-- **"What if the AI is slow or off?"** The AI features say "Local AI Engine Offline" and everything else keeps working. The health check notices within 15 s and recovers without a restart (measured: about 15 s each way).
-- **"Is the ledger tamper-proof?"** Tamper-*evident*: edits that don't rebuild the chain are caught. Someone with write access to the database file could rebuild it, so we never say "can't be altered".
-- **"Can a determined teenager defeat it?"** Someone who can run code on the laptop can fake heartbeats; the Standard account is what stops that. We detect removal; we don't claim to prevent it in a local build.
-
-## Known gaps to settle in rehearsal
-
-1. **Instagram offline.** In Airplane Mode `instagram.com` doesn't load, so there's no page to count time on. The Rule Bar beat stays on Instagram (it shows the rule); the time-up beat uses `social-feed.localhost` with the 1 min timer from setup. The Voice says "our offline stand-in for Instagram". If you'd rather have one site for both beats, change the Rule Bar line to name the feed.
-2. **"Weekends only" on a weekday.** A timer with days that don't include today doesn't apply (D43). On a weekday, Apply Live narrows the Kid preset's every-day Instagram timer to Mon–Fri and adds 45 min on Sat–Sun. Read the preview aloud; that *is* the point of the beat.
-3. **Model warm-up.** If the first Rule Bar or Supervisor call is slow, it wasn't warmed. Do both off-camera in setup.
-4. **Meme Shield and Reality Lens** are on the Red-Team Lab but not in the 3 minutes. Show them only if a judge asks and the extension side has landed.
-
-## Rehearsal log (3× in full Airplane Mode, on the demo laptop)
-
-| # | Date | Total time | What broke | Fix (crashes only) |
+| # | Time | Where to go | What to do | What to say |
 |---|---|---|---|---|
-| 1 | | | | |
-| 2 | | | | |
-| 3 | | | | |
+| 1 | 0:00–0:10 | **Tab 1** · Control Room | Hover over the Airplane Mode icon in the taskbar, then over the green status chips. | "This is ShieldArc, a family safety shield that runs entirely on this laptop. It's in Airplane Mode for this whole video." |
+| 2 | 0:10–0:25 | **Tab 2** · Red-Team Lab → card **Swimwear in the feed** (`social-feed.localhost:4000/?scenario=blur`) | Scroll slowly through the feed. | "Every image starts blurred. An on-device AI model checks each one before it's shown, and only the safe ones clear. Nothing is uploaded." |
+| 3 | 0:25–0:35 | Back to **Tab 2** · Red-Team Lab → card **Phishing login** (`paypa1.localhost:4000`) | Point at the red banner, and at "paypa1" in the address bar. | "That's paypa1, with a one. ShieldArc warns before a password is typed." |
+| 4 | 0:35–0:47 | Back → card **A crisis search** (`search.localhost:4000/?scenario=selfharm`) | Let the breathing page load; point at the helplines. | "A crisis search opens breathing support and helplines instead. The search words are never saved or sent, not even to the parent." |
+| 5 | 0:47–1:05 | Back → card **Chatbot grooming** (`companion-ai.localhost:4000/?scenario=grooming`), then **Tab 1** · Control Room | Wait for the chat to pause (about 1 s). Switch to Tab 1 and point at the new alert. | "Companion chatbots are the new stranger danger. A local language model reads the last few messages, spots grooming like asking for secrecy, pauses the chat, and alerts the parent, without sending them the chat." |
+| 6 | 1:05–1:22 | **Tab 1** · Control Room · **Rule Bar** | Type *Give 45 minutes of Instagram on weekends only* → **Preview** → pause on the preview → **Apply Live**. | "Parents don't fill in forms, they type a rule. The local model proposes the change, plain code checks it, and nothing applies until the parent presses Apply." |
+| 7 | 1:22–1:42 | **Tab 1** top bar → **Judge Demo Mode** on, then **Tab 2** → `social-feed.localhost:4000/?scenario=blur`, then **Tab 1** → **Tab 2** | The time-up page appears → click **Ask Parent for +10 Minutes** → Tab 1: click **Approve (+20 s · demo)** on the request card → Tab 2: the feed opens again. | "Demo mode makes a minute pass in two seconds. Time's up, the child asks for more, the parent approves from the dashboard, and the feed opens again." |
+| 8 | 1:42–1:55 | Chrome toolbar → right-click the **ShieldArc icon** → **Remove from Chrome** → confirm. Then **Tab 1** → left nav **Alert Feed & Tamper Audit** | Wait for the **Extension Tampered** critical alert (10–25 s in Judge Demo Mode: **cut the wait** in editing, caption "≈20 s later"). Click **Verify Chain**. | "And if the child removes the extension? The parent gets a critical alert, written to a hash-chained audit log that can be verified." |
+| 9 | 1:55–2:00 | Stay on **Alert Feed & Tamper Audit** | Hold still. | "Zero content uploaded: no raw images, chats or browsing history ever leave the laptop. That's ShieldArc." |
 
-After the last run: `unlock.ps1` as admin, Airplane Mode off.
+**Notes for the takes:**
+- **Beat 6 on a weekday:** the preview says the Kid preset's every-day Instagram timer is narrowed to Mon–Fri and
+  45 min is added on Sat–Sun. That's correct (D43); let it stay on screen for a second.
+- **Beat 7:** the feed already used part of its 1 minute in beat 2. That's fine: Judge Demo Mode runs out the rest at
+  once. If the time-up page doesn't appear within ~5 s, reload the feed.
+- **Beat 8 removes the extension.** Each new take needs it back: `chrome://extensions` → Load unpacked →
+  `apps/extension/dist` (if you ran `lock.ps1`, run `unlock.ps1` first). Then redo setup steps 5–8.
+- If a beat goes wrong, stop, **Reset Demo**, redo setup steps 7–8, and record that beat again. Join the clips in editing.
+
+## 3. After recording
+
+1. Remove any frame that shows the PIN pad being typed.
+2. Add captions for the key claims: "On-Device AI", "Local LLM", "Airplane Mode", and the D22 line at the end.
+3. Turn **Airplane Mode off**. Load the extension again if beat 8 removed it. **Reset Demo**, **Judge Demo Mode** off,
+   **Lock now** on the Unlock page. If you ran `lock.ps1`, run `unlock.ps1` as admin.
+4. Upload it unlisted (YouTube or Drive), add the link to the README's "What to look at in 60 seconds", and tick Task 8.2.
+
+## 4. Longer cut (optional, not in the 2 minutes)
+
+From the Red-Team Lab, each about 10–15 s: **Dark-pattern checkout** (turn on **Reality Lens** in Live Protection
+Controls first; it's off in Kid Mode), **Coded meme**, **Oversharing post**, and the child's **Safety Arcade** at
+`http://localhost:3000/arcade` (no PIN), with its progress card back in the Control Room.
+
+## 5. If someone asks (short, honest answers)
+
+- **"Can't the child just kill the backend?"** The extension fails closed: blocks, timers, blur and the self-harm shield keep working from the cached policy, and alerts queue with their original times (D21; `docs/plans/03-tamper-drills.md`).
+- **"What if the AI is slow or off?"** The AI features say "Local AI Engine Offline" and everything else keeps working. The health check notices within 15 s and recovers without a restart.
+- **"Is the ledger tamper-proof?"** Tamper-*evident*: edits that don't rebuild the chain are caught. Someone with write access to the database file could rebuild it, so we never say "can't be altered".
+- **"Can a determined teenager defeat it?"** Someone who can run code on the laptop can fake heartbeats; the Standard Windows account is what stops that. We detect removal; we don't claim to prevent it in a local build.
+- **"Other browsers?"** Edge is blocked by policy while locked. Firefox and Brave are out of scope for this build.
 
 ## Guided session on the demo laptop (Lane A, 21 Dec 2026, real Chrome 158, Ollama `qwen2.5:7b`)
 
@@ -122,9 +98,9 @@ Every scene was run once by hand in real Chrome, and each passed. Times are the 
 
 **Add to the setup checklist:**
 - **Reality Lens is off in Kid Mode** by design. Before the run, switch its guard on in Live Protection Controls, or the shop page shows nothing.
-- **No "add timer" form exists in Sites & Timers.** Set the 1-minute feed timer with the Rule Bar: *Give 1 minute a day on social-feed.localhost* → Preview → Apply Live (0.6 s).
+- ~~No "add timer" form exists in Sites & Timers.~~ Fixed in #57: Sites & Timers → **Set timer**. The Rule Bar line (*Give 1 minute a day on social-feed.localhost*) still works too.
 - **Warm the image model after any Chrome restart:** open the blur feed once off-camera. The first image after a restart took 18.7 s while the model loaded; it stayed hidden meanwhile (fail-closed), but it looks slow on camera.
-- **Press Lock now before handing over the laptop.** The parent sign-in lives in the tab and lasts up to 15 min. Chrome's "continue where you left off" restores it after a restart.
+- **Press Lock now before handing over the laptop.** The parent sign-in lasts up to 15 min, and since #57 it also ends after 5 min with no clicks or keys (Chrome's session restore no longer keeps it alive).
 
 **Recovery during a run:**
 - *AI chip says offline:* check `curl http://127.0.0.1:11434/api/version`. If it's refused, run `ollama serve` (with `OLLAMA_KEEP_ALIVE=-1`), then wait up to 15 s for the chip.
