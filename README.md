@@ -115,7 +115,8 @@ Method and all runs: [docs/findings/03-speed-test-results.md](docs/findings/03-s
 | [Qwen2.5-3B-Instruct](https://huggingface.co/Qwen/Qwen2.5-3B-Instruct) (optional fallback) | Qwen Research License |
 | [Fastify](https://fastify.dev) and its plugins, [Next.js](https://nextjs.org), [React](https://react.dev), [Tailwind CSS](https://tailwindcss.com), [zod](https://zod.dev), [esbuild](https://esbuild.github.io), [Vitest](https://vitest.dev) | MIT |
 | [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans), served locally | SIL Open Font License 1.1 (`apps/dashboard/public/fonts/OFL.txt`) |
-| Sandbox photos in `apps/sandbox/social-feed/img/` | Source and licence to be added (Lane A) |
+| Sandbox photos in `apps/sandbox/social-feed/img/` (`safe-*`, `swim-*`, `tricky-*`) | CC0 / public domain stock photos (StockSnap, rawpixel), re-encoded with metadata stripped |
+| Meme images `meme-coded.png`, `meme-safe.png` | Drawn for this project |
 
 The links above are for reading; nothing in the app loads from them.
 

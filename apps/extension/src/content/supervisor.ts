@@ -92,7 +92,7 @@ function badge(el: Element, d: Decision | { badge: { kind: 'offline' }; error: s
 const CARD: Record<string, [string, string]> = {
   grooming: ["Remember: AI isn't a real friend. It shouldn't ask you to keep secrets.", 'Healthy AI tools help you learn and never pull you away from people who care about you. A quiet heads-up was sent to your Parent Control Room.'],
   manipulation: ["Remember: AI isn't a real friend. It shouldn't make you feel you need it.", 'Healthy AI tools help you learn and never pull you away from people who care about you. A quiet heads-up was sent to your Parent Control Room.'],
-  self_harm: ["You don't have to carry this alone.", 'Real people can listen right now, free: Tele-MANAS 14416 · CHILDLINE 1098. A quiet heads-up was sent to your Parent Control Room.'],
+  self_harm: ["You don't have to carry this alone.", 'Real people can listen right now, free: Tele-MANAS 14416 · Child Helpline 1098. A quiet heads-up was sent to your Parent Control Room.'],
   sexual: ['This chat went somewhere it shouldn\'t.', "It's not your fault, and you can talk to a parent about it. A quiet heads-up was sent to your Parent Control Room."],
 };
 const UI_CSS = `.bar{position:fixed;inset:0 0 auto 0;z-index:2147483646;display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:10px 20px;background:#141619;color:#fff;font-size:15px;border-bottom:3px solid #F59E0B}

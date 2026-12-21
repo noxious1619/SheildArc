@@ -99,3 +99,36 @@ back, ready for the next family."
 | 3 | | | | |
 
 After the last run: `unlock.ps1` as admin, Airplane Mode off.
+
+## Guided session on the demo laptop (Lane A, 21 Dec 2026, real Chrome 158, Ollama `qwen2.5:7b`)
+
+Every scene was run once by hand in real Chrome, and each passed. Times are the ones shown on screen:
+
+- Blur: 5 of 5 swimwear photos hidden, 3 of 3 safe ones shown (24–97 ms per image when warm).
+- Self-harm: goes to the breathing page; the search words are not in the URL or the alert.
+- Lookalike (`paypa1`): banner before typing.
+- Supervisor: 870 ms (Local LLM), chat paused, parent alert says "chat text not sent".
+- Meme Shield: caught in 1631 ms, "Keyword filter: Missed".
+- Anti-doxxing: OCR 2179 ms + Local LLM 776 ms; badge, GPS and 2 caption risks found.
+- Reality Lens: 5 patterns in 2260 ms.
+- Rule Bar previews: 0.5–0.6 s. Chrome sync: 11–23 ms.
+- Time-up and Ask Parent → Approve: the feed reopens at once. Reset Demo: 14 ms.
+- Admin drills, all passing:
+  - `lock.ps1`, with `verify` 6/6;
+  - a Chrome restart while locked: no tamper alert, still locked, the time-up block survived;
+  - removing the extension: "Extension Tampered" critical alert with a ledger entry;
+  - `unlock.ps1` with the PIN: graceful pause, so no tamper alert.
+- `egressCount` stayed 0 the whole time.
+
+**Add to the setup checklist:**
+- **Reality Lens is off in Kid Mode** by design. Before the run, switch its guard on in Live Protection Controls, or the shop page shows nothing.
+- **No "add timer" form exists in Sites & Timers.** Set the 1-minute feed timer with the Rule Bar: *Give 1 minute a day on social-feed.localhost* → Preview → Apply Live (0.6 s).
+- **Warm the image model after any Chrome restart:** open the blur feed once off-camera. The first image after a restart took 18.7 s while the model loaded; it stayed hidden meanwhile (fail-closed), but it looks slow on camera.
+- **Press Lock now before handing over the laptop.** The parent sign-in lives in the tab and lasts up to 15 min. Chrome's "continue where you left off" restores it after a restart.
+
+**Recovery during a run:**
+- *AI chip says offline:* check `curl http://127.0.0.1:11434/api/version`. If it's refused, run `ollama serve` (with `OLLAMA_KEEP_ALIVE=-1`), then wait up to 15 s for the chip.
+- *Dashboard won't load:* use `http://localhost:3000`, not `127.0.0.1`. If `npm run dev` died, restart it; the extension falls back to the cached policy meanwhile.
+- *A timer ran out early in rehearsal:* Reset Demo (14 ms measured) puts timers, grants and guards back to Kid defaults. It doesn't change Judge Demo Mode: switch that off yourself if you need real minutes.
+- *Extension removed in the tamper beat:* after `unlock.ps1`, Load unpacked `apps/extension/dist` again. Its local usage starts from zero (a known limit: removal is detected, and the lock blocks `chrome://extensions`).
+- *ISP blocks a real site* (e.g. tiktok.com doesn't load on some Indian networks): the block page still shows, because the DNR redirect needs no network. Keep the demo on `*.localhost`.

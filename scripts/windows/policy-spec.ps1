@@ -82,3 +82,11 @@ function Read-State([string]$Key) {
   }
   return $st
 }
+
+# Who owns the backend port, as unlock.ps1 sees it: 'me' (the PIN may be sent), 'session' (D18: the signed-in child
+# account; a process name can't prove it's the real backend, so the PIN is never sent) or 'other'.
+function Get-BackendOwnerKind([string]$Owner, [string]$Me, [string]$Console) {
+  if ($Owner -and $Owner -eq $Me) { return 'me' }
+  if ($Owner -and $Console -and $Owner -eq $Console) { return 'session' }
+  return 'other'
+}
