@@ -34,10 +34,14 @@ export function applyPolicy(p: PolicyConfig): Promise<number> {
       .catch((e) => console.error('[ShieldArc] bedtime rule rejected', e));
     const count = (await chrome.declarativeNetRequest.getDynamicRules()).length;
     await chrome.storage.session.set({ dnrRuleCount: count });
-    // DNR only catches new navigations: move tabs that are already open on a now-blocked site.
+    // DNR only catches new navigations: move tabs that are already open on a now-blocked site,
+    // and send block pages whose site is no longer blocked back to it (unblock, bedtime over, stale policy replaced).
+    const blockPage = chrome.runtime.getURL('blocked.html');
     for (const t of await chrome.tabs.query({})) {
-      const to = t.id && t.url ? redirectFor(t.url, rules) : null;
-      if (to) void chrome.tabs.update(t.id!, { url: to });
+      if (!t.id || !t.url) continue;
+      const original = t.url.startsWith(blockPage) ? new URL(t.url).hash.slice(1) : '';
+      const to = original ? (/^https?:\/\//.test(original) && !redirectFor(original, rules) ? original : null) : redirectFor(t.url, rules);
+      if (to) void chrome.tabs.update(t.id, { url: to });
     }
     // Rebuild the moment a grant runs out. shortcut: a sleeping SW wakes on the 1-minute alarm instead (≤ 60 s late outside Judge Mode).
     clearTimeout(expiryTimer);

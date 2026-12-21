@@ -50,12 +50,17 @@ async function render() {
   }
 
   if (timer) {
-    const { usage } = await chrome.storage.local.get('usage');
-    const used = Math.floor(((usage as Record<string, Record<string, number>> | undefined)?.[dateKey(new Date())]?.[domain] ?? 0) / 60);
+    // Same numbers the enforcement uses (grants included); in Judge Demo Mode one second counts as one minute.
+    const s = await chrome.runtime.sendMessage({ type: 'sa:timerStatus', host: domain }).catch(() => null) as
+      { used: number; remaining: number | null; judge?: boolean } | null;
+    const unit = s?.judge ? 1 : 60, demo = s?.judge ? ' · demo' : '';
+    // Shown in the minutes the parent set and approved (in demo mode a grant runs faster than a limit minute).
+    const extra = p.grants.filter((g) => g.domain === domain && g.dateKey === dateKey(new Date())).reduce((n, g) => n + g.extraMin, 0);
+    const used = Math.floor((s?.used ?? 0) / unit);
     $('timeCard').hidden = false;
-    $('usedMin').textContent = `${used}m`;
-    $('limitMin').textContent = `${timer.dailyLimitMin}m`;
-    $('leftChip').textContent = `${Math.max(0, timer.dailyLimitMin - used)}m left`;
+    $('usedMin').textContent = `${s?.remaining === 0 ? timer.dailyLimitMin + extra : Math.min(used, timer.dailyLimitMin + extra)}m`;
+    $('limitMin').textContent = extra ? `${timer.dailyLimitMin}m + ${extra}m` : `${timer.dailyLimitMin}m`;
+    $('leftChip').textContent = `${Math.ceil((s?.remaining ?? 0) / unit)}m left${demo}`;
   }
   $('arcade').hidden = !p.enableArcade;
 }
@@ -122,3 +127,5 @@ chrome.runtime.onMessage.addListener((m: { type?: string; msg?: ServerMsg }) => 
 
 void render();
 void renderLink();
+// A tab Chrome restores at startup opens before the extension reconnects: follow the link state, not just its first value.
+chrome.storage.onChanged.addListener((c, area) => { if (area === 'session' && 'connected' in c) void renderLink(); });

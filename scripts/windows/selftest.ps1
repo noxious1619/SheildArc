@@ -17,6 +17,14 @@ function Verify([string]$Expect) { & powershell -NoProfile -ExecutionPolicy Bypa
 function Run([string]$Script, [string[]]$More = @()) { & powershell -NoProfile -ExecutionPolicy Bypass -File "$here\$Script" -Root $root -StateKey $state @More *> $null; return $LASTEXITCODE }
 function Val([string]$Key, [string]$Name) { $p = Join-Path $root $Key; if (Test-Path $p) { (Get-Item $p).GetValue($Name, $null) } }
 
+. "$here\policy-spec.ps1"
+Check 'PIN owner: only the same user gets the PIN; the D18 child session and anyone else never do' (
+  (Get-BackendOwnerKind 'PC\Parent' 'PC\Parent' 'PC\Kid') -eq 'me' -and
+  (Get-BackendOwnerKind 'PC\Kid' 'PC\Parent' 'pc\kid') -eq 'session' -and
+  (Get-BackendOwnerKind 'PC\Other' 'PC\Parent' 'PC\Kid') -eq 'other' -and
+  (Get-BackendOwnerKind 'PC\Kid' 'PC\Parent' '') -eq 'other' -and
+  (Get-BackendOwnerKind '' 'PC\Parent' '') -eq 'other')
+
 Remove-Item 'HKCU:\Software\ShieldArcSelfTest' -Recurse -ErrorAction SilentlyContinue
 try {
   # What a family's own admin might already have set
