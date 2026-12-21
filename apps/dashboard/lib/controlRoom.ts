@@ -14,7 +14,7 @@ export const PRIVACY_TEXT = 'Zero content uploaded: no raw images, chats or brow
 export const AI_READY = 'On-Device AI · ready';
 export const AI_OFFLINE = 'Local AI Engine Offline';
 export const DEV_MODE_CONFIRM = 'Dev Mode pauses tamper alerts';
-export const RESET_CONFIRM = 'Reset the demo? This returns the policy to Kid and clears alerts and requests.';
+export const RESET_CONFIRM = 'Reset the demo? This returns the policy to Kid and clears alerts, requests and arcade progress.';
 export const RULE_BAR_PLACEHOLDER = 'Type a rule: Block Instagram after 9 PM, hide YouTube Shorts, strict image blur…';
 
 /** Every fixed label on the Control Room, so one test can check the wording rules over all of them. */

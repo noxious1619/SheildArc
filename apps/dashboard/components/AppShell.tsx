@@ -45,6 +45,8 @@ function ConnectionChip() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const path = usePathname();
+  // The Safety Arcade is child-facing: no Control Room header or nav (it has its own full-screen stage).
+  if (path.startsWith('/arcade')) return <>{children}</>;
   return (
     <div className="flex min-h-screen flex-col bg-white">
       <header className="flex items-center justify-between px-6 py-4">

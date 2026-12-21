@@ -117,6 +117,7 @@ Method and all runs: [docs/findings/03-speed-test-results.md](docs/findings/03-s
 | [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans), served locally | SIL Open Font License 1.1 (`apps/dashboard/public/fonts/OFL.txt`) |
 | Sandbox photos in `apps/sandbox/social-feed/img/` (`safe-*`, `swim-*`, `tricky-*`) | CC0 / public domain stock photos (StockSnap, rawpixel), re-encoded with metadata stripped |
 | Meme images `meme-coded.png`, `meme-safe.png` | Drawn for this project |
+| Safety Arcade characters, backdrops and badges (`apps/dashboard/components/arcade/art/`): original hand-built SVG | MIT (this project) |
 
 The links above are for reading; nothing in the app loads from them.
 

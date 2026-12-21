@@ -1,4 +1,4 @@
-import { clonePreset, type PolicyConfig } from '@shieldarc/shared';
+import { clonePreset, emptyArcadeSnapshot, type PolicyConfig } from '@shieldarc/shared';
 import { expect, test, vi } from 'vitest';
 import { createApi } from '../lib/api';
 
@@ -137,4 +137,39 @@ test('grantTime posts the grant with the token and returns the new policy', asyn
   const t = make({ body: { ...kid, version: 4 } });
   expect(await t.api.grantTime('instagram.com', 5, 'tok')).toMatchObject({ ok: true, data: { version: 4 } });
   expect(t.calls[0]).toMatchObject({ url: `${BASE}/api/policy/grant`, method: 'POST', headers: { authorization: 'Bearer tok' }, body: { domain: 'instagram.com', extraMin: 5 } });
+});
+
+test('the arcade calls hit the right URL and method and never send a token', async () => {
+  const snap = emptyArcadeSnapshot('2026-12-20T00:00:00.000Z');
+  const t = make({ body: snap }, { body: snap.profile }, { body: { snapshot: snap, report: {
+    chatId: 'zap', outcome: 'trap-shut-down', smartChoices: 4, recognised: [], endAction: 'block', coinsEarned: 50, newBadges: [], bonusCoins: 0, trustStreak: 4, firstCompletion: true,
+  }, duplicate: false } });
+  expect(await t.api.getArcadeSnapshot()).toMatchObject({ ok: true, data: { trustTrap: { trustStreak: 0 } } });
+  expect(await t.api.getArcadeProfile()).toMatchObject({ ok: true, data: { shieldCoins: 0 } });
+  const body = { runId: 'run-12345678', chatId: 'zap' as const, attempts: [['verify'], ['block'], ['block'], ['block']] as ('verify' | 'block')[][] };
+  expect(await t.api.postTrustTrapResult(body)).toMatchObject({ ok: true, data: { duplicate: false } });
+  expect(t.calls.map((c) => [c.method, c.url])).toEqual([
+    ['GET', `${BASE}/api/arcade/trust-trap`], ['GET', `${BASE}/api/arcade/profile`], ['POST', `${BASE}/api/arcade/trust-trap/result`],
+  ]);
+  expect(t.calls[2]!.body).toEqual(body);
+  for (const c of t.calls) expect(c.headers.authorization).toBeUndefined();
+  expect(t.onUnauthorized).not.toHaveBeenCalled();
+});
+
+test('an arcade call to a backend that hangs times out as offline, with an abort signal', async () => {
+  vi.useFakeTimers();
+  try {
+    let signal: AbortSignal | undefined;
+    const hang = (async (_u: RequestInfo | URL, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      return new Promise<Response>((_, reject) => signal?.addEventListener('abort', () => reject(signal!.reason)));
+    }) as typeof fetch;
+    const api = createApi({ baseUrl: BASE, fetch: hang, onUnauthorized: vi.fn() });
+    const pending = api.postTrustTrapResult({ runId: 'run-12345678', chatId: 'zap', attempts: [['verify'], ['block'], ['block'], ['block']] });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await pending).toEqual({ ok: false, status: 0, error: 'offline' });
+    expect(signal).toBeInstanceOf(AbortSignal);
+  } finally {
+    vi.useRealTimers();
+  }
 });
