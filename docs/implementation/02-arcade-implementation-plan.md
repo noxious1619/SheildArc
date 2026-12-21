@@ -157,9 +157,11 @@ CREATE TABLE IF NOT EXISTS arcade_runs (
 - **Lane Alignment (D30):** Dishant (Lane B) owns `packages/shared/src/arcade.ts`, `apps/backend/src/routes/arcade.ts`, and `apps/dashboard/app/arcade/*`; Lokesh (Lane A) reviews offline CSP/extension link and runs Airplane Mode smoke checks.
 
 1. **Phase A1 — Shared Shell & Backend:** `arcade.ts` schemas, SQLite tables, `/api/arcade/*` routes, `/arcade` hub, local `Plus Jakarta Sans` + Web Audio/SFX helper.
+   - [x] **Done (Dec 2026)** for Trust Trap: 3 tables, `GET /api/arcade/profile`, `GET /api/arcade/trust-trap`, `POST /api/arcade/trust-trap/result` (idempotent on `runId`, broadcasts `arcade`), Arcade Hub at `/arcade`, Web Audio SFX. `POST /api/arcade/result` and `/api/arcade/unlock` wait for Turbo Shield. Details: [03-trust-trap-build-spec.md](03-trust-trap-build-spec.md).
 2. **Phase A2 — Turbo Shield (Easy):** 60 FPS Canvas 3-lane racer, `waves.json` (15–20 sets), 4 Stitch screens, Garage modal.
 3. **Phase A3 — Photo Clue Detective (Easy):** Percentage-based SVG hotspot scanner, `rounds.json` (4–6 rounds), Privacy Report.
 4. **Phase A4 — Trust Trap Simulator (Easy):** Pure-React branching chat UI, `scenarios.json` (4–6 trees), Trust Report.
+   - [x] **Done (Dec 2026):** 5 chats (Zap, Riya, Max, Sky, Nova), Trust Report, badge pop-ups, Trap Library, Badges page, parent card in the Control Room. Content is typed TS rather than `scenarios.json`; art is original hand-built SVG. Turbo Shield and Photo Clue show "Coming soon".
 
 ---
 

@@ -1,4 +1,4 @@
-import { clonePreset, type Alert, type PermissionRequest, type PolicyConfig, type SystemState } from '@shieldarc/shared';
+import { clonePreset, emptyArcadeSnapshot, type Alert, type PermissionRequest, type PolicyConfig, type SystemState } from '@shieldarc/shared';
 import { expect, test } from 'vitest';
 import { initialSocketState, socketReducer, type SocketAction, type SocketState } from '../lib/socketState';
 
@@ -56,4 +56,17 @@ test('loading the lists over REST merges with what arrived live, newest first, n
 test('an arcade message stores the profile', () => {
   const profile = { shieldCoins: 5, safetyLiteracyScore: 40, currentStreak: 1, unlockedVehicles: ['a'], equippedVehicle: 'a', badges: [], updatedAt: '2026-12-16T00:00:00.000Z' };
   expect(socketReducer(initialSocketState, msg({ type: 'arcade', profile })).arcade).toEqual(profile);
+});
+
+test('arcade with trustTrap sets both; without keeps the old trustTrap; arcadeLoaded sets both', () => {
+  const snap = emptyArcadeSnapshot('2026-12-20T00:00:00.000Z');
+  const tt = { ...snap.trustTrap, trustStreak: 3 };
+  let s = socketReducer(initialSocketState, msg({ type: 'arcade', profile: snap.profile, trustTrap: tt }));
+  expect(s.arcade).toEqual(snap.profile);
+  expect(s.trustTrap).toEqual(tt);
+  s = socketReducer(s, msg({ type: 'arcade', profile: { ...snap.profile, shieldCoins: 9 } }));
+  expect(s.arcade?.shieldCoins).toBe(9);
+  expect(s.trustTrap).toEqual(tt);
+  const loaded = socketReducer(initialSocketState, { type: 'arcadeLoaded', snapshot: snap });
+  expect(loaded).toMatchObject({ arcade: snap.profile, trustTrap: snap.trustTrap });
 });

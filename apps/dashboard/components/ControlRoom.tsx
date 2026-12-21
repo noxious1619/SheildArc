@@ -10,6 +10,7 @@ import { RequestCard } from './RequestCard';
 import { RuleBar } from './RuleBar';
 import { ScreenTimeGauge } from './ScreenTimeGauge';
 import { SystemBar } from './SystemBar';
+import { TrustTrapCard } from './TrustTrapCard';
 import { useSignedIn } from './useSignedIn';
 
 /** The main parent screen. It needs the PIN token: without a valid one it goes to /unlock?next=/. */
@@ -33,6 +34,7 @@ export function ControlRoom() {
           <GuardToggles policy={policy} />
           <BlockedSitesCard policy={policy} />
           <BedtimeCard policy={policy} />
+          <TrustTrapCard />
         </div>
         <div className="flex flex-col gap-5">
           <RequestCard requests={requests} judge={state.judgeDemoMode} />
