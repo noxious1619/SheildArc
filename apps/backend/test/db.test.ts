@@ -42,3 +42,18 @@ test('the nesting depth resets, so a later transaction still works', () => {
   tx(db, () => put('later'));
   expect(count()).toBe(1);
 });
+
+test('opening the same file twice keeps arcade rows (idempotent schema)', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'sa-db-'));
+  const file = join(dir, 'arcade.db');
+  const a = openDb(file);
+  a.prepare("INSERT INTO arcade_game_state (game_id, state, updated_at) VALUES ('trust-trap', '{}', 'x')").run();
+  a.close();
+  const b = openDb(file);
+  expect((b.prepare('SELECT count(*) AS n FROM arcade_game_state').get() as { n: number }).n).toBe(1);
+  b.close();
+  rmSync(dir, { recursive: true, force: true });
+});
