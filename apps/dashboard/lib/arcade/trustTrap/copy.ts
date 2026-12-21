@@ -90,6 +90,7 @@ export const COPY = {
     notSaved: "We couldn't save this chat. Try it again later.",
     nextChat: 'Next chat ▸',
     library: 'Trap Library ▸',
+    playAgain: 'Play again',
     inbox: 'Back to inbox',
     tagBlocked: '🔒 Blocked & reported',
     tagTold: 'Told a trusted adult',

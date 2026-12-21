@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { isChatUnlocked, TRUST_TRAP_ACTIONS, type TrustTrapChatId, type TrustTrapRunReport } from '@shieldarc/shared';
 import { useArcade } from '@/lib/arcade/ArcadeProvider';
 import { CHATS } from '@/lib/arcade/trustTrap/content';
@@ -31,8 +31,13 @@ export function ChatScreen({ chatId }: { chatId: TrustTrapChatId }) {
   const router = useRouter();
   const unlocked = isChatUnlocked(snapshot.trustTrap, chatId);
   useEffect(() => { if (ready && !unlocked) router.replace('/arcade/trust-trap'); }, [ready, unlocked, router]);
-  if (!ready || !unlocked) return <div className="absolute inset-0 bg-[#4B3A6E]" />;
-  return <ChatGame key={chatId} content={CHATS[chatId]} startStreak={snapshot.trustTrap.trustStreak} />;
+  // A new run every time this screen is shown. With cacheComponents, Next keeps a page you leave alive
+  // (hidden) and shows it again on return, so without this a finished chat would reopen on its report.
+  // Layout effects re-run each time the page is shown again, before paint.
+  const [run, setRun] = useState(0);
+  useLayoutEffect(() => { setRun((r) => r + 1); }, []);
+  if (!ready || !unlocked || run === 0) return <div className="absolute inset-0 bg-[#4B3A6E]" />;
+  return <ChatGame key={`${chatId}-${run}`} content={CHATS[chatId]} startStreak={snapshot.trustTrap.trustStreak} onRestart={() => setRun((r) => r + 1)} />;
 }
 
 function useReducedMotion() {
@@ -46,7 +51,7 @@ function useReducedMotion() {
   return r;
 }
 
-function ChatGame({ content, startStreak }: { content: ChatContent; startStreak: number }) {
+function ChatGame({ content, startStreak, onRestart }: { content: ChatContent; startStreak: number; onRestart: () => void }) {
   const { snapshot, submitTrustTrap } = useArcade();
   const router = useRouter();
   const play = useSound();
@@ -128,7 +133,8 @@ function ChatGame({ content, startStreak }: { content: ChatContent; startStreak:
     Escape: () => setPaused(true),
   }, !overlayOpen && phase.kind !== 'spotted' && phase.kind !== 'done');
   useKeys({ r: () => dispatch({ type: 'tryAgain' }), Enter: () => dispatch({ type: 'continue' }) }, !overlayOpen && phase.kind === 'spotted');
-  useKeys({ Enter: goNext, ' ': goNext }, !overlayOpen && result !== null && reportReady && badgesDone);
+  const playAgain = () => { play('whoosh'); onRestart(); };
+  useKeys({ Enter: goNext, ' ': goNext, r: playAgain }, !overlayOpen && result !== null && reportReady && badgesDone);
 
   const report = result ? reportView(result.report, result.synced) : null;
   const stageFx = result ? reportStage(result.report) : null;
@@ -198,7 +204,7 @@ function ChatGame({ content, startStreak }: { content: ChatContent; startStreak:
         <>
           {phase.kind === 'spotted' && <SpottedCard content={content} s={s} onTryAgain={() => dispatch({ type: 'tryAgain' })} onContinue={() => dispatch({ type: 'continue' })} />}
           {phase.kind === 'done' && report && (
-            <ReportCard report={report} safe={content.safe} saved={saved} next={next !== null} onNext={goNext} onInbox={() => router.push('/arcade/trust-trap')} focus={reportReady && badgesDone && !overlayOpen} />
+            <ReportCard report={report} safe={content.safe} saved={saved} next={next !== null} onNext={goNext} onPlayAgain={playAgain} onInbox={() => router.push('/arcade/trust-trap')} focus={reportReady && badgesDone && !overlayOpen} />
           )}
           {badgeOpen && result && (
             <BadgePopup id={result.report.newBadges[badgeIdx]!} onClose={() => {
@@ -334,8 +340,8 @@ function SpottedCard({ content, s, onTryAgain, onContinue }: { content: ChatCont
   );
 }
 
-function ReportCard({ report, safe, saved, next, onNext, onInbox, focus }: {
-  report: ReturnType<typeof reportView>; safe: boolean; saved: boolean; next: boolean; onNext: () => void; onInbox: () => void; focus: boolean;
+function ReportCard({ report, safe, saved, next, onNext, onPlayAgain, onInbox, focus }: {
+  report: ReturnType<typeof reportView>; safe: boolean; saved: boolean; next: boolean; onNext: () => void; onPlayAgain: () => void; onInbox: () => void; focus: boolean;
 }) {
   const btn = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (focus) btn.current?.focus({ preventScroll: true }); }, [focus]);
@@ -368,7 +374,8 @@ function ReportCard({ report, safe, saved, next, onNext, onInbox, focus }: {
                 : <><span className="text-primary"><Icon name="info" size={24} /></span>{report.syncLine}</>}
           </p>
           <div className="mt-6 grid grid-cols-2 gap-4">
-            <KidButton ref={btn} keyHint="Enter" onClick={onNext}>{next ? R.nextChat : R.library}</KidButton>
+            <KidButton ref={btn} keyHint="Enter" className="col-span-2" onClick={onNext}>{next ? R.nextChat : R.library}</KidButton>
+            <KidButton variant="secondary" keyHint="R" onClick={onPlayAgain}><Icon name="retry" size={24} />{R.playAgain}</KidButton>
             <KidButton variant="secondary" onClick={onInbox}>{R.inbox}</KidButton>
           </div>
         </CreamCard>
