@@ -26,4 +26,20 @@ Real Chrome 158, extension from `main` @ 14e1f7e, backend from `npm run dev`, Ol
 
 ## Tamper drills
 
-To fill in from the guided run (see [03-tamper-drills](../plans/03-tamper-drills.md)).
+Results are in the Result column of [03-tamper-drills](../plans/03-tamper-drills.md). Short version, 21 Dec:
+
+| Drill | Result |
+|---|---|
+| 3.1 checks after `lock.ps1` | PASS: verify 6/6; Incognito greyed out, Guest gone, `chrome://extensions` blocked, Edge blocks every page (InPrivate and guest too), SafeSearch forced |
+| B. Chrome closed 2.5 min | PASS: no alert |
+| C. Sleep 1 min | Not run |
+| D. Dev Mode on, extension removed | PASS once Edge was closed: critical "Extension Tampered" at 18:47:26 |
+| E. `URLBlocklist` deleted in regedit | PASS: critical "Browser policy removed" at 18:26:15 |
+| F. Chrome in the background | PASS (no alert); Chrome exits with its last window, so this is Drill B |
+| `unlock.ps1` with the PIN | PASS: info "Graceful pause" only, verify Unlocked, no registry keys left |
+
+**Gap found (Drill D):** ShieldArc loaded in a second browser (Edge, during the 3.1 check) kept sending heartbeats,
+so removing Chrome's copy raised nothing until Edge was closed. The backend can't tell which browser a heartbeat comes
+from. Fix after Round 1: the heartbeat names its browser and the monitor counts Chrome's only (extension, backend and
+an additive contract field). Edge can't open any site while locked, so this hides the alert but doesn't give access.
+

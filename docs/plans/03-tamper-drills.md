@@ -20,12 +20,12 @@ and with Dev Mode off. So after an extension removal the alert lands **25–40 s
 | Drill | Steps | Expected | Result |
 |---|---|---|---|
 | **A. Extension removed** | Locked. Right-click the ShieldArc toolbar icon → "Remove from Chrome" (`chrome://extensions` itself is blocked). Start a stopwatch. | "Extension Tampered" `critical` on the dashboard within 40 s (judge mode 25 s), and a ledger entry. Verify Chain still passes. | PASS, `critical` "Extension Tampered" (Lokesh, 21 Dec; time not in the report) |
-| **B. Chrome closed normally** | Extension loaded again. Close every Chrome window and wait until no `chrome.exe` is left (Task Manager), then 60 s. | No alert (`chromeRunning: false`). Starting Chrome again: no alert either. | [ ] |
-| **C. Laptop sleeps 1 min** | Chrome open. Start → Sleep, wait 1 min, wake. | No alert: the heartbeat resumes within about 10 s of waking. If one fires, write down the times and raise the threshold in a follow-up PR. | [ ] |
-| **D. Dev Mode on** | Dashboard → Dev Mode on. Remove the extension, wait 60 s. Then Dev Mode off. | No alert while Dev Mode is on. After turning it off, the alert fires within 40 s if the extension is still missing. | [ ] |
-| **E. Policy key deleted by hand** | Admin `regedit` → delete `HKLM\SOFTWARE\Policies\Google\Chrome\URLBlocklist` (no `unlock.ps1`). | "Browser policy removed" `critical` within 15 s; `policyLocked: false`. Run `lock.ps1` again afterwards. | [ ] |
-| **F. Chrome in the background, no windows** | Chrome settings → "Continue running background apps" on. Close every window; `chrome.exe` keeps running. Wait 2 min. | No alert: the offscreen document keeps the heartbeat going. If one fires, the offscreen document isn't surviving; write it down for a fix. | [ ] |
-| **3.1 checks** | After `lock.ps1` and a Chrome restart. | Incognito greyed out, Guest gone, `chrome://extensions` blocked, Edge opens nothing, SafeSearch locked, `policyLocked: true` within 15 s. `unlock.ps1` with the PIN: no tamper alert (graceful pause). | Partly: verify 6/6, Chrome restart with no alert, unlock + graceful pause with no alert (Lokesh, 21 Dec). Each manual check not itemised. |
+| **B. Chrome closed normally** | Extension loaded again. Close every Chrome window and wait until no `chrome.exe` is left (Task Manager), then 60 s. | No alert (`chromeRunning: false`). Starting Chrome again: no alert either. | PASS (21 Dec): closed 18:11:19, reopened 18:13:56, no alert |
+| **C. Laptop sleeps 1 min** | Chrome open. Start → Sleep, wait 1 min, wake. | No alert: the heartbeat resumes within about 10 s of waking. If one fires, write down the times and raise the threshold in a follow-up PR. | Not run (21 Dec, skipped) |
+| **D. Dev Mode on** | Dashboard → Dev Mode on. Remove the extension, wait 60 s. Then Dev Mode off. | No alert while Dev Mode is on. After turning it off, the alert fires within 40 s if the extension is still missing. | PASS (21 Dec) once Edge was closed: critical "Extension Tampered" at 18:47:26, none while Dev Mode was on. **Gap:** a ShieldArc loaded in Edge kept heartbeating, so removing Chrome's copy raised nothing until Edge was closed. Heartbeats should say which browser sent them |
+| **E. Policy key deleted by hand** | Admin `regedit` → delete `HKLM\SOFTWARE\Policies\Google\Chrome\URLBlocklist` (no `unlock.ps1`). | "Browser policy removed" `critical` within 15 s; `policyLocked: false`. Run `lock.ps1` again afterwards. | PASS (21 Dec): critical "Browser policy removed" at 18:26:15 (and again at 18:29:30 on a second manual edit). `lock.ps1` again → verify 6/6 |
+| **F. Chrome in the background, no windows** | Chrome settings → "Continue running background apps" on. Close every window; `chrome.exe` keeps running. Wait 2 min. | No alert: the offscreen document keeps the heartbeat going. If one fires, the offscreen document isn't surviving; write it down for a fix. | PASS (21 Dec), no alert, but Chrome did not stay in the background: no extension asks for the `background` permission, so it exited like Drill B |
+| **3.1 checks** | After `lock.ps1` and a Chrome restart. | Incognito greyed out, Guest gone, `chrome://extensions` blocked, Edge opens nothing, SafeSearch locked, `policyLocked: true` within 15 s. `unlock.ps1` with the PIN: no tamper alert (graceful pause). | PASS (21 Dec): Incognito greyed out, Guest gone, `chrome://extensions` blocked, Edge blocks every page (also InPrivate and guest), `ForceGoogleSafeSearch = 1`, `policyLocked: true`. `unlock.ps1` with the PIN: only an info "Graceful pause" alert, verify Unlocked, registry keys gone |
 
 **Phase 3 gate:** drills A–E pass on the demo laptop.
 
@@ -35,7 +35,7 @@ and with Dev Mode off. So after an extension removal the alert lands **25–40 s
 
 - [ ] **Backend killed** (`Ctrl+C`) mid-scenario: blocks, timers, blur and the self-harm shield keep working; Supervisor and the Rule Bar show "Local AI Engine Offline"; on restart the queued alerts appear with their original times.
 - [ ] **Ollama killed, real model, Lokesh's laptop:** `node docs/plans/drills/ollama-restart-watch.mjs .` (done on Dishant's laptop, below).
-- [ ] **Chrome restarted while locked:** no tamper alert; policy and usage intact.
+- [x] **Chrome restarted while locked:** no tamper alert; policy and usage intact. *(21 Dec: no alert, `policyLocked` true, time-up block held.)*
 - [ ] **Wi-Fi off (Airplane Mode) for the whole run:** every scenario passes.
 - [ ] **Clock 20:59 → 21:01** (Windows time, admin): bedtime starts within 1 min.
 
