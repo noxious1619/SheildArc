@@ -11,6 +11,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { existsSync, readdirSync } from 'node:fs';
+import { assertNoOtherShieldArc } from './guard.mjs';
+await assertNoOtherShieldArc();
 const EXT = fileURLToPath(new URL('../dist', import.meta.url));
 const pwDir = join(process.env.LOCALAPPDATA ?? join(process.env.HOME ?? '', '.cache'), 'ms-playwright');
 const EXE = process.env.CHROMIUM_PATH ?? (existsSync(pwDir) ? readdirSync(pwDir).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()
@@ -135,6 +137,8 @@ const dyn = await sw.evaluate(async () => (await chrome.declarativeNetRequest.ge
 check('bedtime rule accepted by Chrome alongside site blocks', dyn.some((x) => x.includes('why=bedtime')) && dyn.some((x) => x.includes('d=discord.com&')), JSON.stringify(dyn.map((x) => x.split('?')[1])));
 await page.goto('https://example.com/').catch(() => {});
 check('bedtime → example.com on the bedtime page', page.url().includes('why=bedtime'), page.url().slice(0, 90));
+const bedTab = await ctx.newPage();
+await bedTab.goto('https://example.com/?from=bedtime').catch(() => {});
 // A throwaway local page (not :4000: Chrome's pooled keep-alive socket would stall closing the fake backend below)
 const local = createServer((_q, res) => res.end('local ok')).listen(4100, '127.0.0.1');
 await page.goto('http://127.0.0.1:4100/').catch(() => {});
@@ -142,6 +146,9 @@ check('bedtime leaves 127.0.0.1 (backend/dashboard) alone', page.url().startsWit
 local.closeAllConnections(); local.close();
 setPolicy((p) => { p.bedtime.enabled = false; });
 await sleep(700);
+await bedTab.waitForURL('https://example.com/?from=bedtime', { timeout: 3000 }).catch(() => {});
+check('bedtime off → the block page returns to its site', bedTab.url() === 'https://example.com/?from=bedtime', bedTab.url().slice(0, 90));
+await bedTab.close();
 
 // Task 2.4: timer on a local stand-in site in Judge Demo Mode (30 min → 30 s), overlay, Ask Parent, grant
 broadcast({ type: 'system', state: { ...system, judgeDemoMode: true } });

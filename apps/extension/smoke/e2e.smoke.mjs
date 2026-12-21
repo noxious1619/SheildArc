@@ -9,6 +9,8 @@ import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertNoOtherShieldArc } from './guard.mjs';
+await assertNoOtherShieldArc();
 
 const EXT = fileURLToPath(new URL('../dist', import.meta.url));
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
