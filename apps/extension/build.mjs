@@ -19,6 +19,7 @@ for (const [from, to] of [
   ['src/pages/popup.html', 'popup.html'],
   ['src/pages/popup.css', 'popup.css'],
 ]) cpSync(from, `dist/${to}`);
+cpSync('icons', 'dist/icons', { recursive: true, filter: (f) => !f.endsWith('.svg') }); // brand mark; icon.svg is the source
 copyVendor('dist'); // tesseract worker, core and English data for the offscreen OCR
 for (const w of [400, 600, 700]) {
   cpSync(`../../node_modules/@fontsource/plus-jakarta-sans/files/plus-jakarta-sans-latin-${w}-normal.woff2`, `dist/fonts/pjs-${w}.woff2`);
