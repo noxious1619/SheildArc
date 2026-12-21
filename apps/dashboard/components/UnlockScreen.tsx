@@ -20,14 +20,14 @@ export function UnlockScreen() {
 
   useEffect(() => { setToken(tokenStore.get()); }, []);
 
-  // When the token expires, go back to the PIN pad.
+  // When the token expires, or 5 minutes pass without parent activity, go back to the PIN pad.
   useEffect(() => {
     if (!token) return;
     const tick = () => {
       const exp = tokenStore.expiresAt();
       const left = exp === null ? 0 : Math.ceil((exp - Date.now()) / 1000);
       setSecondsLeft(Math.max(0, left));
-      if (left <= 0) { tokenStore.clear(); setToken(null); }
+      if (left <= 0 || !tokenStore.get()) { tokenStore.clear(); setToken(null); }
     };
     tick();
     const id = setInterval(tick, 1000);
